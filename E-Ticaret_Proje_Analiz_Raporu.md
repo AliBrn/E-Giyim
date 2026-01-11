@@ -2,7 +2,7 @@
 
 ## 🎯 PROJE ÖZET BİLGİLERİ
 
-**Proje Adı:** EliteStyle E-Ticaret Platformu  
+**Proje Adı:** E-Ticaret Platformu  
 **Proje Türü:** Full-Stack Web Uygulaması (E-Ticaret + AI Destekli)  
 **Mimari:** Client-Server (Frontend-Backend Ayrımı)  
 **Veritabanı:** Microsoft SQL Server (MSSQL Express)  
