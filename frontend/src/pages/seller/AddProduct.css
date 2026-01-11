@@ -1,0 +1,210 @@
+/* AddProduct.css */
+
+.add-product-container {
+  padding: 30px;
+  background-color: #f4f6f9;
+  min-height: 100vh;
+  font-family: 'Segoe UI', sans-serif;
+}
+
+.add-product-container h1 {
+  color: #2c3e50;
+  margin-bottom: 25px;
+  font-size: 28px;
+  border-bottom: 2px solid #3498db;
+  padding-bottom: 10px;
+  display: inline-block;
+}
+
+/* Ana Form Düzeni */
+.add-product-form {
+  background: white;
+  padding: 30px;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+}
+
+/* Formu İki Sütuna Bölme */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr; /* 1.sütun: Girişler, 2.sütun: Resim */
+  gap: 30px;
+}
+
+.input-group {
+  margin-bottom: 15px;
+}
+
+.input-group label {
+  display: block;
+  font-weight: 600;
+  color: #34495e;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+.input-group input,
+.input-group select,
+.input-group textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  font-size: 15px;
+  transition: border-color 0.3s;
+  background-color: #f9f9f9;
+}
+
+.input-group textarea {
+    resize: vertical;
+    min-height: 100px;
+}
+
+.input-group input:focus,
+.input-group select:focus,
+.input-group textarea:focus {
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.2);
+  outline: none;
+  background-color: white;
+}
+
+/* İkinci Sütun (Resim Yükleme Alanı) */
+.image-upload-section {
+    grid-column: 2 / 3; /* Sağ sütuna yerleştir */
+    grid-row: 1 / span 5; /* Birden fazla satırı kaplasın */
+    padding: 20px;
+    border: 2px dashed #bdc3c7;
+    border-radius: 12px;
+    background-color: #fcfcfc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.file-input {
+    display: none; /* Gizle */
+}
+
+.file-label {
+    padding: 12px 25px;
+    background-color: #3498db;
+    color: white;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.3s;
+}
+
+.file-label:hover {
+    background-color: #2980b9;
+}
+
+.image-preview {
+    width: 100%;
+    max-width: 300px;
+    height: 300px;
+    margin-top: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.image-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Butonlar */
+.form-actions {
+    grid-column: 1 / 3; /* İki sütunu da kapla */
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 20px;
+    border-top: 1px solid #eee;
+    padding-top: 20px;
+}
+
+.save-btn {
+    padding: 14px 35px;
+    background-color: #2ecc71;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 700;
+    transition: background-color 0.3s, opacity 0.3s;
+}
+
+.save-btn:hover:not(:disabled) {
+    background-color: #27ae60;
+}
+
+.save-btn:disabled {
+    background-color: #bdc3c7;
+    cursor: not-allowed;
+    opacity: 0.8;
+}
+
+/* Mesajlar */
+.message-box {
+    grid-column: 1 / 3;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-weight: 600;
+}
+
+.success-message {
+    background-color: #e6ffee;
+    color: #27ae60;
+    border: 1px solid #2ecc71;
+}
+
+.error-message {
+    background-color: #ffe6e6;
+    color: #c0392b;
+    border: 1px solid #e74c3c;
+}
+
+/* Ekstra Seçenek Alanı */
+.options-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr); /* Küçük seçimler için 3 sütun */
+    gap: 20px;
+}
+/* --- MOBİL UYUMLULUK (RESPONSIVE) --- */
+@media (max-width: 768px) {
+  .form-grid {
+    grid-template-columns: 1fr; /* Mobilde tek sütuna düşür */
+    gap: 20px;
+  }
+
+  /* Resim yükleme alanını mobilde hizalama */
+  .image-upload-section {
+    grid-column: auto; 
+    grid-row: auto;
+    margin-bottom: 20px;
+  }
+
+  /* Yan yana duran 3'lü küçük kutuları (Fiyat/Stok/Marka) mobilde alt alta yap */
+  .options-grid {
+    grid-template-columns: 1fr; 
+  }
+
+  .form-actions {
+    grid-column: auto;
+    justify-content: center; /* Butonu ortala */
+  }
+  
+  .save-btn {
+    width: 100%; /* Mobilde butonu tam genişlik yap */
+  }
+}

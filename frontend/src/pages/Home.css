@@ -1,0 +1,291 @@
+/* =========================================
+   1. GENEL AYARLAR & NAVBAR
+   ========================================= */
+.page-wrapper { width: 100%; background-color: #fcfcfc; min-height: 100vh; }
+.container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+
+.main-header {
+  width: 100%;
+  background-color: #ff9f43;
+  padding: 15px 0;
+  box-shadow: 0 4px 15px rgba(255, 159, 67, 0.3);
+  position: sticky; top: 0; z-index: 1000;
+}
+
+.header-content {
+  width: 95%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* LOGO */
+.brand { margin-left: 30px; }
+.brand h1 { 
+  margin: 0; color: white; font-size: 28px; 
+  cursor: pointer; text-shadow: 0 2px 4px rgba(0,0,0,0.1); 
+  white-space: nowrap; font-weight: 800; letter-spacing: -0.5px;
+}
+
+/* ARAMA KUTUSU */
+.search-wrapper {
+  flex: 1;
+  display: flex;
+  background: white;
+  border-radius: 50px;
+  padding: 12px 25px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  margin-left: 80px; 
+  margin-right: 40px; 
+  transition: box-shadow 0.3s;
+}
+.search-wrapper:focus-within { box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+.search-wrapper input { width: 100%; border: none; outline: none; font-size: 16px; color: #555; }
+.search-wrapper button { border: none; background: transparent; font-size: 22px; cursor: pointer; color: #ff9f43; }
+
+/* SAĞ MENÜ */
+.user-menu {
+  display: flex;
+  gap: 25px;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 20px;
+}
+
+.menu-link {
+  display: flex; flex-direction: column; align-items: center; cursor: pointer; 
+  color: white; font-size: 13px; font-weight: 600; transition: transform 0.2s; opacity: 0.95;
+}
+.menu-link:hover { transform: translateY(-2px); opacity: 1; }
+.menu-link .icon { font-size: 24px; margin-bottom: 3px; }
+
+/* AI Butonu */
+.ai-btn { 
+  background: white; color: #ff9f43 !important; 
+  padding: 8px 20px; border-radius: 30px; 
+  flex-direction: row; gap: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15); 
+}
+.ai-btn .icon { font-size: 20px; margin: 0; }
+.ai-btn:hover { background-color: #fffaf0; }
+
+.logout-btn { color: #ffeaa7; }
+.logout-btn:hover { color: #fff; }
+
+
+/* =========================================
+   2. KATEGORİ & BANNER
+   ========================================= */
+.category-strip { display: flex; justify-content: center; background: white; border: 1px solid #eee; border-radius: 50px; margin: 25px 0 40px 0; box-shadow: 0 4px 15px rgba(0,0,0,0.03); overflow: hidden; max-width: 800px; margin-left: auto; margin-right: auto; }
+.cat-btn { flex: 1; background: white; border: none; border-right: 1px solid #f5f5f5; padding: 15px; font-size: 15px; font-weight: 700; color: #777; cursor: pointer; transition: 0.3s; }
+.cat-btn:last-child { border-right: none; }
+.cat-btn:hover { background-color: #fffbf5; color: #ff9f43; }
+.cat-btn.active { background-color: #ff9f43; color: white; }
+
+.promo-banner { background: linear-gradient(135deg, #ff9f43 0%, #ff6b6b 100%); border-radius: 20px; padding: 60px 40px; text-align: center; color: white; margin-bottom: 50px; box-shadow: 0 15px 30px rgba(255, 107, 107, 0.25); position: relative; overflow: hidden; }
+.promo-banner::before { content: ''; position: absolute; top: -50px; left: -50px; width: 200px; height: 200px; background: rgba(255,255,255,0.1); border-radius: 50%; }
+.promo-banner h2 { font-size: 3rem; margin: 0 0 10px 0; text-shadow: 0 4px 10px rgba(0,0,0,0.1); font-weight: 800; }
+.promo-banner p { font-size: 1.2rem; margin-bottom: 25px; opacity: 0.95; font-weight: 500; }
+.promo-banner button { padding: 15px 40px; border: none; border-radius: 50px; background: white; color: #ff6b6b; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.1); transition: 0.3s; }
+.promo-banner button:hover { transform: scale(1.05); background-color: #fff5f5; }
+
+.search-result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; padding-bottom: 10px; border-bottom: 2px solid #ff9f43; }
+.search-result-header h3 { color: #333; font-size: 20px; }
+.search-result-header button { background: #e74c3c; color: white; border: none; padding: 8px 20px; border-radius: 30px; font-weight: bold; cursor: pointer; }
+
+
+/* =========================================
+   3. KART TASARIMI (FULL RESİM MODU)
+   ========================================= */
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); 
+  gap: 30px;
+  padding: 20px 0 50px 0;
+}
+
+.product-card {
+  background: #fff;
+  border-radius: 16px;
+  border: 1px solid #f0f0f0;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.03);
+  transition: all 0.3s ease;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 520px; /* Kart biraz uzadı */
+  cursor: pointer;
+}
+
+.product-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.08);
+  border-color: #ff9f43;
+}
+
+/* --- RESİM ALANI GÜNCELLENDİ --- */
+.card-image-container {
+  width: 100%;
+  height: 320px; /* Resim alanı büyük kalsın */
+  background: #fdfdfd;
+  display: block; /* Flex'i kaldırdık, tam dolsun */
+  position: relative;
+  padding: 0; /* Padding YOK, kenara yapışsın */
+  overflow: hidden;
+  border-bottom: 1px solid #f9f9f9;
+}
+
+.card-image-container img {
+  width: 100%;
+  height: 100%;
+  
+  /* ESKİ TİP DOLULUK GERİ GELDİ: */
+  object-fit: cover; 
+  
+  /* AMA YENİ ZEKA: KAFAYI KESME! */
+  object-position: top center; 
+  /* Bu kod resmin hep üst kısmına (yüze) odaklanır, bacakları keser */
+  
+  /* Hafif kalite artırma */
+  filter: contrast(1.05) saturate(1.02);
+  
+  transition: transform 0.5s ease;
+}
+
+.product-card:hover .card-image-container img {
+  transform: scale(1.05); /* Çok hafif zoom */
+}
+
+/* BİLGİ ALANI */
+.card-info {
+  padding: 15px 20px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.card-title-row { margin-bottom: 8px; }
+
+.brand-name {
+  display: block; font-size: 12px; font-weight: 700; color: #aaa; 
+  text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;
+}
+
+.product-name {
+  font-size: 15px; font-weight: 600; color: #333; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* YILDIZLAR */
+.card-rating-row { display: flex; align-items: center; font-size: 12px; margin-bottom: 10px; }
+.stars { color: #f27a1a; margin-right: 5px; }
+.rating-score { font-weight: bold; color: #333; }
+.review-count { color: #999; margin-left: 3px; font-size: 11px; }
+
+/* FİYAT */
+.card-price-row {
+  margin-top: auto; display: flex; align-items: baseline; gap: 10px; 
+  padding-top: 10px; border-top: 1px solid #f9f9f9;
+}
+.price-discounted { font-size: 20px; font-weight: 800; color: #d35400; }
+.price-original { font-size: 13px; text-decoration: line-through; color: #ccc; }
+
+/* BUTONLAR */
+.card-add-btn {
+  width: 100%; padding: 10px; background-color: #333; color: white; 
+  border: none; border-radius: 8px; font-weight: 600; font-size: 14px; 
+  cursor: pointer; margin-top: 12px; transition: all 0.3s;
+}
+.card-add-btn:hover { background-color: #ff9f43; transform: translateY(-2px); }
+
+.card-fav-btn {
+  position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; 
+  border-radius: 50%; background: white; border: none; 
+  box-shadow: 0 4px 10px rgba(0,0,0,0.15); display: flex; 
+  align-items: center; justify-content: center; font-size: 18px; 
+  cursor: pointer; z-index: 5; transition: transform 0.2s;
+}
+.card-fav-btn:hover { transform: scale(1.15); }
+.card-fav-btn.active { color: #e74c3c; }
+
+.fast-delivery-badge {
+  position: absolute; top: 12px; left: 12px; background: #27ae60; color: white; 
+  font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 20px; 
+  box-shadow: 0 4px 8px rgba(39, 174, 96, 0.3); z-index: 5; display: flex; 
+  align-items: center; gap: 4px;
+}
+
+.card-footer-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.coupon-badge { font-size: 10px; background: #fff0f5; color: #d81b60; padding: 3px 8px; border-radius: 4px; font-weight: 700; border: 1px solid rgba(216, 27, 96, 0.1); }
+.stock-warning { font-size: 10px; background: #fff2f0; color: #e74c3c; padding: 3px 8px; border-radius: 4px; font-weight: 700; border: 1px solid rgba(231, 76, 60, 0.1); }
+.no-result { grid-column: 1 / -1; text-align: center; padding: 60px; font-size: 20px; color: #7f8c8d; }
+
+/* =========================================
+   4. DİĞER BİLEŞENLER (DEĞİŞMEDİ)
+   ========================================= */
+.toast-notification {
+  position: fixed; top: 20px; right: 20px;
+  background-color: #333; color: white;
+  padding: 15px 25px; border-radius: 8px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  z-index: 9999; font-weight: bold; font-size: 14px;
+  animation: slideIn 0.3s ease-out;
+  display: flex; align-items: center; gap: 10px;
+}
+.toast-notification.success { background-color: #27ae60; border-left: 5px solid #1e8449; }
+.toast-notification.info { background-color: #34495e; border-left: 5px solid #2c3e50; }
+.toast-notification.error { background-color: #e74c3c; border-left: 5px solid #c0392b; }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+.modal-overlay {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex; justify-content: center; align-items: center;
+  z-index: 10000; animation: fadeIn 0.2s ease-out;
+}
+.modal-content {
+  background: white; padding: 30px; border-radius: 12px;
+  width: 400px; max-width: 90%; text-align: center;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+  animation: slideUp 0.3s ease-out;
+}
+.modal-content h3 { margin-top: 0; color: #333; }
+.size-options { display: flex; justify-content: center; gap: 10px; margin-bottom: 30px; flex-wrap: wrap; }
+.size-btn {
+  width: 55px; height: 50px; border: 1px solid #ddd; background: white; border-radius: 8px;
+  cursor: pointer; font-weight: bold; color: #555; transition: all 0.2s; font-size: 14px;
+  display: flex; justify-content: center; align-items: center;
+}
+.size-btn:hover { border-color: #ff9f43; }
+.size-btn.active { background-color: #333; color: white; border-color: #333; transform: scale(1.05); }
+.modal-actions { display: flex; gap: 15px; }
+.cancel-btn { flex: 1; padding: 12px; background: #f1f1f1; border: none; border-radius: 8px; cursor: pointer; color: #555; font-weight: bold; }
+.confirm-btn { flex: 2; padding: 12px; background: #ff9f43; border: none; border-radius: 8px; cursor: pointer; color: white; font-weight: bold; }
+.confirm-btn:hover { background: #e67e22; }
+@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+.tab-btn { padding: 15px 30px; background: none; border: none; border-bottom: 3px solid transparent; font-weight: bold; color: #999; cursor: pointer; fontSize: 16px; transition: all 0.3s; }
+.tab-btn.active { color: #ff9f43; border-bottom-color: #ff9f43; }
+.add-review-box { background: #f9f9f9; padding: 20px; border-radius: 10px; border: 1px solid #eee; margin-bottom: 30px; }
+.add-review-box h4 { margin-top: 0; color: #333; }
+.star-rating-input { margin-bottom: 15px; }
+.add-review-box textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-family: inherit; margin-bottom: 10px; }
+.submit-review-btn { background: #333; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+.submit-review-btn:hover { background: black; }
+.review-card { border-bottom: 1px solid #eee; padding: 20px 0; animation: fadeIn 0.5s; }
+.review-avatar { width: 40px; height: 40px; background: #eee; color: #555; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 10px; }
+.login-to-review { padding: 20px; background: #fff5e6; border-radius: 8px; color: #666; text-align: center; margin-bottom: 20px; }
+.qa-item { border: 1px solid #eee; borderRadius: 10px; padding: 20px; marginBottom: 20px; background: #fafafa; }
+
+/* SKELETON LOADING EFEKTİ */
+.skeleton { background: #eee; background: linear-gradient(110deg, #ececec 8%, #f5f5f5 18%, #ececec 33%); background-size: 200% 100%; animation: 1.5s shine linear infinite; }
+@keyframes shine { to { background-position-x: -200%; } }
+
+.skeleton-image { width: 100%; height: 320px; border-radius: 16px 16px 0 0; }
+.skeleton-line { height: 15px; margin-bottom: 10px; border-radius: 4px; }
+.skeleton-line.short { width: 40%; }
+.skeleton-line.medium { width: 70%; }

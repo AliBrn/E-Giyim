@@ -1,0 +1,115 @@
+/* Cart.css - Kozmetik Düzeltmeler */
+
+.cart-layout {
+    display: grid;
+    grid-template-columns: 2.8fr 1.2fr; /* Sol tarafı daha da genişlettik */
+    gap: 30px;
+    align-items: start;
+}
+
+.cart-item {
+    display: flex;
+    align-items: center; /* Her şeyi dikeyde ortalar */
+    background: white;
+    padding: 20px 30px;
+    border: 1px solid #eee;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    margin-bottom: 20px;
+}
+
+.cart-img-box {
+    width: 110px; /* Resmi biraz büyüttük */
+    height: 140px;
+    margin-right: 30px;
+    flex-shrink: 0;
+}
+
+.cart-item-info {
+    flex: 2; /* Bilgi alanına daha fazla alan tanıdık */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cart-item-info h4 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: #333;
+}
+
+/* Satıcı isminin yan yana kalması için */
+.seller-text {
+    font-size: 14px;
+    color: #777;
+    white-space: nowrap; /* İsmin bölünmesini engeller */
+}
+
+.seller-text strong {
+    color: #ff9f43;
+}
+
+/* Beden Rozeti */
+.size-badge {
+    display: inline-block;
+    background: #f4f4f4;
+    color: #555;
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid #e0e0e0;
+    width: fit-content;
+}
+
+/* Mükemmel Yuvarlak Butonlar */
+.quantity-control {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 0 40px;
+}
+
+.quantity-control button {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%; /* Tam yuvarlak */
+    border: 1px solid #ddd;
+    background: white;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.2s;
+}
+
+.quantity-control button:hover {
+    background-color: #ff9f43;
+    color: white;
+    border-color: #ff9f43;
+}
+
+.cart-item-price {
+    text-align: right;
+    min-width: 140px;
+}
+
+.price-text {
+    font-size: 22px;
+    font-weight: 800;
+    color: #333;
+    display: block;
+}
+
+.remove-btn {
+    background: none;
+    border: none;
+    color: #e74c3c;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 10px;
+    font-size: 14px;
+}

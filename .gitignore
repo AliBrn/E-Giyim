@@ -1,0 +1,11 @@
+# Veri setini engelle
+# Kütüphaneler
+node_modules/
+
+# Veri Setleri (Frontend içindeki her iki konum)
+frontend/myntradataset/
+frontend/public/clean_dataset/
+
+# Diğer gereksizler
+dist/
+.env
