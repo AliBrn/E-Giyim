@@ -1,0 +1,29 @@
+.eg-admin {
+  --paper: #f6f1e9; --paper-2: #ebe3d5; --card: #fffdf9; --forest: #2f3b2c; --ink: #1e231c; --muted: #6f6b61; --line: #d8cfbf;
+  min-height: 100vh; background: var(--paper); color: var(--ink);
+  font-family: 'DM Sans', 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+.eg-admin *, .eg-admin *::before, .eg-admin *::after { box-sizing: border-box; }
+.eg-admin .eg-admin__bar {
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  margin: 0; padding: 20px clamp(20px, 5vw, 64px); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--paper);
+}
+.eg-admin__who { display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--muted); }
+.eg-admin button { font: inherit; cursor: pointer; border-radius: 999px; }
+.eg-admin__who .eg-admin__switch { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.eg-admin__who button, .eg-admin__ghost { background: none; border: 1px solid var(--line); padding: 8px 16px; color: var(--ink); }
+.eg-admin__who button:hover, .eg-admin__ghost:hover { border-color: var(--forest); }
+.eg-admin__main { max-width: 960px; margin: 0 auto; padding: 56px clamp(20px, 5vw, 64px); }
+.eg-admin h1 { margin: 0 0 10px; font-family: 'Fraunces', Georgia, serif; font-weight: 300; font-size: clamp(34px, 4vw, 48px); }
+.eg-admin h1 em { color: var(--forest); }
+.eg-admin__lead { margin: 0 0 36px; color: var(--muted); font-size: 16px; }
+.eg-admin__card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 24px 28px; }
+.eg-admin__card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.eg-admin h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.eg-admin__empty { margin: 16px 0 6px; color: var(--muted); }
+.eg-admin__list { list-style: none; margin: 0; padding: 0; }
+.eg-admin__list li { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 0; border-top: 1px solid #eee6d8; }
+.eg-admin__list strong { display: block; font-size: 16px; margin-bottom: 4px; }
+.eg-admin__list span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+.eg-admin__list li > button { background: var(--forest); color: #f6f1e9; border: 0; padding: 10px 22px; font-weight: 600; }
+.eg-admin__list li > button:disabled { opacity: .6; }

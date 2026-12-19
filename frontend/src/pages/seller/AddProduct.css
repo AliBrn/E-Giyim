@@ -2,16 +2,16 @@
 
 .add-product-container {
   padding: 30px;
-  background-color: #f4f6f9;
+  background-color: #f6f1e9;
   min-height: 100vh;
-  font-family: 'Segoe UI', sans-serif;
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 .add-product-container h1 {
-  color: #2c3e50;
+  color: #1e231c;
   margin-bottom: 25px;
   font-size: 28px;
-  border-bottom: 2px solid #3498db;
+  border-bottom: 2px solid #2f3b2c;
   padding-bottom: 10px;
   display: inline-block;
 }
@@ -38,7 +38,7 @@
 .input-group label {
   display: block;
   font-weight: 600;
-  color: #34495e;
+  color: #2f3b2c;
   margin-bottom: 5px;
   font-size: 14px;
 }
@@ -48,11 +48,11 @@
 .input-group textarea {
   width: 100%;
   padding: 12px;
-  border: 1px solid #dcdcdc;
+  border: 1px solid #d8cfbf;
   border-radius: 8px;
   font-size: 15px;
   transition: border-color 0.3s;
-  background-color: #f9f9f9;
+  background-color: #fbf8f2;
 }
 
 .input-group textarea {
@@ -63,8 +63,8 @@
 .input-group input:focus,
 .input-group select:focus,
 .input-group textarea:focus {
-  border-color: #3498db;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.2);
+  border-color: #2f3b2c;
+  box-shadow: 0 0 0 2px rgba(47, 59, 44, 0.2);
   outline: none;
   background-color: white;
 }
@@ -74,9 +74,9 @@
     grid-column: 2 / 3; /* Sağ sütuna yerleştir */
     grid-row: 1 / span 5; /* Birden fazla satırı kaplasın */
     padding: 20px;
-    border: 2px dashed #bdc3c7;
+    border: 2px dashed #8e897d;
     border-radius: 12px;
-    background-color: #fcfcfc;
+    background-color: #fffdf9;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -90,7 +90,7 @@
 
 .file-label {
     padding: 12px 25px;
-    background-color: #3498db;
+    background-color: #2f3b2c;
     color: white;
     border-radius: 6px;
     cursor: pointer;
@@ -99,7 +99,7 @@
 }
 
 .file-label:hover {
-    background-color: #2980b9;
+    background-color: #3e4d3a;
 }
 
 .image-preview {
@@ -107,7 +107,7 @@
     max-width: 300px;
     height: 300px;
     margin-top: 20px;
-    border: 1px solid #ddd;
+    border: 1px solid #d8cfbf;
     border-radius: 8px;
     overflow: hidden;
     display: flex;
@@ -127,13 +127,13 @@
     display: flex;
     justify-content: flex-end;
     margin-top: 20px;
-    border-top: 1px solid #eee;
+    border-top: 1px solid #e1d8c8;
     padding-top: 20px;
 }
 
 .save-btn {
     padding: 14px 35px;
-    background-color: #2ecc71;
+    background-color: #4d7f47;
     color: white;
     border: none;
     border-radius: 8px;
@@ -144,11 +144,11 @@
 }
 
 .save-btn:hover:not(:disabled) {
-    background-color: #27ae60;
+    background-color: #3d6a39;
 }
 
 .save-btn:disabled {
-    background-color: #bdc3c7;
+    background-color: #8e897d;
     cursor: not-allowed;
     opacity: 0.8;
 }
@@ -163,15 +163,15 @@
 }
 
 .success-message {
-    background-color: #e6ffee;
-    color: #27ae60;
-    border: 1px solid #2ecc71;
+    background-color: #e6efe0;
+    color: #3d6a39;
+    border: 1px solid #4d7f47;
 }
 
 .error-message {
-    background-color: #ffe6e6;
-    color: #c0392b;
-    border: 1px solid #e74c3c;
+    background-color: #fbefea;
+    color: #9a3a27;
+    border: 1px solid #b2452f;
 }
 
 /* Ekstra Seçenek Alanı */

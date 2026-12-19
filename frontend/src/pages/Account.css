@@ -1,0 +1,93 @@
+/* Hesabım sayfası */
+.ac-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 32px; align-items: start; margin: 30px 0 60px; }
+.ac-side { position: sticky; top: 140px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 18px; }
+.ac-user { display: flex; align-items: center; gap: 12px; padding: 4px 6px 16px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.ac-user strong { display: block; font-size: 15px; }
+.ac-user small { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.ac-avatar { display: grid; place-content: center; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; background: var(--forest); color: #f6f1e9; font-weight: 600; letter-spacing: .04em; }
+.ac-nav { display: flex; flex-direction: column; gap: 2px; }
+.gm-page .ac-nav button, .gm-page .ac-nav a {
+  display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; font-size: 14.5px; color: var(--ink); text-align: left;
+}
+.gm-page .ac-nav button:hover, .gm-page .ac-nav a:hover { background: var(--paper); }
+.gm-page .ac-nav button.is-on { background: var(--paper-2); font-weight: 600; }
+.ac-nav svg { color: var(--forest); }
+.ac-nav em { margin-left: auto; font-style: normal; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--paper-2); }
+.gm-page .ac-nav__out { margin-top: 8px; border-top: 1px solid var(--line) !important; border-radius: 0 0 12px 12px !important; padding-top: 14px !important; color: var(--sale) !important; }
+.gm-page .ac-nav__out svg { color: var(--sale); }
+
+.ac-content h1 { margin: 0 0 18px; font-family: var(--serif); font-weight: 400; font-size: 32px; }
+.ac-skel { max-width: 600px; }
+.ac-hint { margin: 14px 0 16px !important; font-size: 13px !important; }
+.ac-form { max-width: 760px; }
+.ac-form--narrow { max-width: 460px; }
+.co-field input:disabled { background: var(--paper); color: var(--muted); }
+
+/* Durum etiketleri */
+.ac-status { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ac-status--sm { height: 22px; padding: 0 9px; font-size: 11.5px; margin-top: 6px; align-self: flex-start; }
+.ac-status.is-prep { background: #f4ead6; color: #8a6420; }
+.ac-status.is-ship { background: #e0ebf3; color: #2d5d80; }
+.ac-status.is-done { background: #e3eedd; color: var(--forest); }
+.ac-status.is-cancel { background: #f6e3de; color: var(--sale); }
+
+/* Siparişler */
+.ac-orders { display: flex; flex-direction: column; gap: 16px; }
+.ac-order { background: var(--card); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+.ac-order__head { display: flex; align-items: center; gap: 28px; padding: 16px 22px; background: #f8f4ec; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ac-order__head > div span { display: block; font-size: 12px; color: var(--muted); }
+.ac-order__head > div strong { font-size: 14.5px; }
+.ac-order__head .ac-status { margin-left: auto; }
+.gm-page .ac-order__toggle { font-size: 13.5px; font-weight: 600; color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
+.ac-order__items { list-style: none; margin: 0; padding: 6px 22px; }
+.ac-order__items li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 12px 0; }
+.ac-order__items li + li { border-top: 1px solid var(--line); }
+.gm-page .ac-thumb { display: block; width: 64px; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: #efe9df; }
+.ac-thumb img { width: 100%; height: 100%; object-fit: contain; padding: 5%; mix-blend-mode: multiply; }
+.ac-order__info { display: flex; flex-direction: column; min-width: 0; }
+.gm-page .ac-order__info a { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-page .ac-order__info a:hover { text-decoration: underline; }
+.ac-order__info small { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.ac-order__acts { display: flex; align-items: center; gap: 12px; }
+.gm-page .ac-link { font-size: 13px; color: var(--sale); text-decoration: underline; text-underline-offset: 3px; }
+.gm-page .ac-small { height: 36px !important; padding: 0 14px !important; font-size: 13px !important; }
+.ac-order__detail { display: grid; grid-template-columns: 1fr 280px; gap: 24px; align-items: start; padding: 18px 22px 22px; border-top: 1px dashed var(--line-2); background: #fbf8f2; }
+.ac-order__detail h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.ac-order__detail p { margin: 0; font-size: 14px; line-height: 1.6; }
+.ac-order__detail .gm-btn { grid-column: 1 / -1; justify-self: start; height: 42px; }
+
+/* Kuponlar */
+.ac-coupons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ac-coupon { position: relative; display: grid; grid-template-columns: 112px 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.ac-coupon::before, .ac-coupon::after {
+  content: ''; position: absolute; left: 102px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); border: 1px solid var(--line);
+}
+.ac-coupon::before { top: -11px; }
+.ac-coupon::after { bottom: -11px; }
+.ac-coupon__value { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 16px 8px; background: var(--forest); color: #f6f1e9; border-right: 2px dashed rgba(246, 241, 233, .35); text-align: center; }
+.ac-coupon__value strong { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1; }
+.ac-coupon__value span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+.ac-coupon__body { padding: 16px 18px 16px 22px; }
+.ac-coupon__title { margin: 0; font-weight: 600; font-size: 15px; }
+.ac-coupon__desc { margin: 4px 0 8px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.ac-coupon ul { margin: 0 0 12px; padding: 0 0 0 16px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.ac-coupon__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gm-page .ac-code { padding: 7px 12px; border-radius: 10px; border: 1px dashed var(--clay); color: var(--clay); font-weight: 700; letter-spacing: .08em; font-size: 13px; }
+.gm-page .ac-code:hover { background: #f7ebe3; }
+.ac-coupon.is-off { opacity: .6; }
+.ac-coupon.is-off .ac-coupon__value { background: #8f8a7e; }
+
+@media (max-width: 1024px) {
+  .ac-layout { grid-template-columns: minmax(0, 1fr); } /* 1fr menüyü genişletip telefonda taşırıyordu */
+  .ac-side { position: static; min-width: 0; }
+  .ac-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .gm-page .ac-nav button, .gm-page .ac-nav a { white-space: nowrap; }
+  .gm-page .ac-nav__out { margin: 0; border: 0 !important; padding-top: 11px !important; }
+  .ac-coupons { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .ac-order__head { gap: 14px 20px; }
+  .ac-order__items li { grid-template-columns: 56px 1fr; }
+  .ac-order__acts { grid-column: 2; }
+  .ac-order__detail { grid-template-columns: 1fr; }
+}

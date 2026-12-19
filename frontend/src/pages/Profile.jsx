@@ -1,360 +1,343 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import './Home.css'; 
-import './Profile.css'; 
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { API_URL } from '../config';
+import { clearSession, getSession, saveSession } from '../session';
+import StoreHeader from '../components/store/StoreHeader';
+import StoreFooter from '../components/store/StoreFooter';
+import { BoxIcon, HeartIcon, LogoutIcon, UserIcon, SparkIcon } from '../components/store/Icons';
+import useMagaza from '../utils/useMagaza';
+import { BOS_RESIM, KUPON_KEY, fiyat, tarih, kucukResim, resimHatasi } from '../utils/katalog';
+import '../components/store/store.css';
+import './checkout.css';
+import './Account.css';
 
-function Profile() {
+const SEKMELER = [
+  ['siparisler', 'Siparişlerim', BoxIcon],
+  ['kuponlar', 'Kuponlarım', SparkIcon],
+  ['bilgiler', 'Kullanıcı bilgilerim', UserIcon],
+  ['sifre', 'Şifre değiştir', LockIcon],
+];
+
+function LockIcon(p) {
+  return (
+    <svg width={p.size || 22} height={p.size || 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />
+    </svg>
+  );
+}
+
+const durumSinifi = (s) => {
+  const x = String(s || '').toLowerCase();
+  if (x.includes('iptal')) return 'is-cancel';
+  if (x.includes('teslim')) return 'is-done';
+  if (x.includes('kargo')) return 'is-ship';
+  return 'is-prep';
+};
+
+function siparisDurumu(items) {
+  const st = items.map((i) => String(i.ItemStatus || ''));
+  if (st.every((s) => s.toLowerCase().includes('iptal'))) return 'İptal edildi';
+  if (st.some((s) => s.toLowerCase().includes('iptal'))) return 'Kısmi iptal';
+  if (st.every((s) => s === 'Teslim Edildi')) return 'Teslim edildi';
+  if (st.some((s) => s === 'Kargoya Verildi')) return 'Kargoda';
+  return 'Hazırlanıyor';
+}
+
+/* ------------------------- Siparişlerim ------------------------- */
+function Siparisler({ user, notify }) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('orders'); // Varsayılan olarak siparişler açık gelir
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState('loading');
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(null);
 
-  // Modal State'leri
-  const [modalAcik, setModalAcik] = useState(false); 
-  const [sifreModalAcik, setSifreModalAcik] = useState(false); 
-  const [secilenSiparis, setSecilenSiparis] = useState(null);
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`${API_URL}/api/orders/${user.UserID}`);
+      if (!r.ok) throw new Error();
+      const rows = await r.json();
+      const map = new Map();
+      rows.forEach((row) => {
+        if (!map.has(row.OrderID)) map.set(row.OrderID, { ...row, items: [] });
+        map.get(row.OrderID).items.push(row);
+      });
+      setOrders([...map.values()].sort((a, b) => b.OrderID - a.OrderID));
+      setState('ready');
+    } catch { setState('error'); }
+  }, [user.UserID]);
 
-  const userString = sessionStorage.getItem("user");
-  const [user, setUser] = useState(userString ? JSON.parse(userString) : null);
+  useEffect(() => { load(); }, [load]);
 
-  // Profil Düzenleme Verileri
-  const [editData, setEditData] = useState({
-      fullName: user?.FullName || '',
-      address: user?.Address || '',
-      phone: user?.PhoneNumber || ''
-  });
+  const iptal = async (o, it) => {
+    if (!window.confirm(`“${it.ProductName}” ürününü iptal etmek istediğine emin misin?`)) return;
+    setBusy(`${o.OrderID}-${it.ProductID}`);
+    try {
+      const r = await fetch(`${API_URL}/api/orders/cancel-item`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.UserID, orderId: o.OrderID, productId: it.ProductID }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success) { notify('Ürün iptal edildi'); load(); }
+      else notify(d.message || 'İptal edilemedi.', 'err');
+    } catch { notify('İptal edilemedi.', 'err'); }
+    setBusy(null);
+  };
 
-  // Şifre Değiştirme Verileri
-  const [sifreData, setSifreData] = useState({
-      oldPassword: '',
-      newPassword: '',
-      confirmPassword: ''
-  });
-
-  // --- 📸 AKILLI RESİM DÜZELTİCİ ---
-  const getImageSrc = (imgUrl) => {
-    if (!imgUrl) return "https://via.placeholder.com/150?text=Resim+Yok";
-    if (imgUrl.startsWith('http')) return imgUrl;
-    if (imgUrl.includes('clean_dataset')) return imgUrl.startsWith('/') ? imgUrl : `/${imgUrl}`;
-    if (imgUrl.includes('uploads')) {
-        const cleanPath = imgUrl.replace(/^\/+/, '');
-        return `http://localhost:3000/${cleanPath}`;
+  const tekrarAl = async (o) => {
+    let ok = 0;
+    for (const it of o.items) {
+      const r = await fetch(`${API_URL}/api/cart/add`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.UserID, productId: it.ProductID, size: it.Size, quantity: it.Quantity }),
+      }).catch(() => null);
+      if (r && r.ok) ok++;
     }
-    return imgUrl;
+    if (ok) navigate('/cart');
+    else notify('Ürünler sepete eklenemedi (stokta olmayabilir).', 'err');
   };
 
-  useEffect(() => {
-    if (!user) { navigate("/login"); return; }
-    siparisiCek();
-  }, [user, navigate]);
-
- const siparisiCek = () => {
-    fetch(`http://localhost:3000/api/orders/${user.UserID}`)
-        .then(res => res.json())
-        .then(data => {
-            const groupedOrders = {};
-            data.forEach(row => {
-                if (!groupedOrders[row.OrderID]) {
-                    const dateObj = new Date(row.OrderDate);
-                    const formattedDate = dateObj.toLocaleDateString('tr-TR') + ' ' + dateObj.toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'});
-                    groupedOrders[row.OrderID] = {
-                        id: row.OrderID, 
-                        date: formattedDate, 
-                        total: row.TotalAmount, 
-                        status: row.Status,
-                        items: []
-                    };
-                }
-                groupedOrders[row.OrderID].items.push({
-                    productId: row.ProductID, 
-                    name: row.ProductName, 
-                    img: getImageSrc(row.ImageURL),
-                    price: row.Price, 
-                    qty: row.Quantity, 
-                    size: row.Size, 
-                    seller: row.SellerName,
-                    itemStatus: row.ItemStatus || row.Status 
-                });
-            });
-
-            // Sipariş genel durumunu ürün durumlarından özetle (karışık durumlar için)
-            Object.values(groupedOrders).forEach(o => {
-                const statuses = (o.items || []).map(it => String(it.itemStatus || '')).filter(Boolean);
-                const hasCancel = statuses.some(s => s.toLowerCase().includes('iptal'));
-                const allCancel = statuses.length > 0 && statuses.every(s => s.toLowerCase().includes('iptal'));
-                const allDelivered = statuses.length > 0 && statuses.every(s => s === 'Teslim Edildi');
-                const anyShipped = statuses.some(s => s === 'Kargoya Verildi');
-                const anyPreparing = statuses.some(s => s === 'Hazırlanıyor');
-
-                if (allCancel) o.status = 'İptal Edildi';
-                else if (hasCancel) o.status = 'Kısmi İptal';
-                else if (allDelivered) o.status = 'Teslim Edildi';
-                else if (anyShipped) o.status = 'Kargoya Verildi';
-                else if (anyPreparing) o.status = 'Hazırlanıyor';
-                else if (statuses[0]) o.status = statuses[0];
-            });
-
-            // 🚀 ÇÖZÜM BURADA: 
-            // Object.values() sayısal anahtarları otomatik olarak 1, 2, 3 diye sıralar.
-            // Biz burada b.id - a.id yaparak en büyük (en yeni) ID'yi en üste zorluyoruz.
-            const sortedOrders = Object.values(groupedOrders).sort((a, b) => b.id - a.id);
-            
-            setOrders(sortedOrders);
-            setLoading(false);
-        });
-  };
-
-  const tekrarSiparisVer = async (siparis) => {
-      if(!window.confirm("Bu siparişteki ürünler sepetinize eklenecek. Onaylıyor musunuz?")) return;
-      for (const item of siparis.items) {
-          try {
-              await fetch('http://localhost:3000/api/cart/add', {
-                  method: 'POST', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ userId: user.UserID, productId: item.productId, size: item.size || 'M' })
-              });
-          } catch (error) { console.error("Sepet hatası:", error); }
-      }
-      navigate('/cart');
-  };
-
-  const yorumaGit = (productId) => navigate(`/product/${productId}`);
-
-  const handleCancelItemByUser = async (orderId, productId, currentStatus) => {
-      const st = String(currentStatus || '');
-      if (st === 'Teslim Edildi') { alert("Teslim edilen ürün iptal edilemez."); return; }
-      if (st.toLowerCase().includes('iptal')) { alert("Bu ürün zaten iptal edilmiş."); return; }
-      if (!window.confirm("Bu ürünü iptal etmek istiyor musunuz? (Teslim edilmediyse iptal olur)")) return;
-      try {
-          const response = await fetch('http://localhost:3000/api/orders/cancel-item', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: user.UserID, orderId, productId })
-          });
-          const data = await response.json();
-          if (!response.ok || !data.success) {
-              alert(data?.message || "İptal başarısız.");
-              return;
-          }
-          // Listeyi tazele ve modal içini güncelle
-          siparisiCek();
-          setSecilenSiparis(prev => {
-              if (!prev) return prev;
-              if (prev.id !== orderId) return prev;
-              return {
-                  ...prev,
-                  items: prev.items.map(it => it.productId === productId ? { ...it, itemStatus: 'İptal Edildi (Kullanıcı)' } : it)
-              };
-          });
-      } catch (error) {
-          alert("İptal başarısız.");
-      }
-  };
-
-  const handleEditChange = (e) => {
-      const { name, value } = e.target;
-      if (name === 'phone') {
-          const numericValue = value.replace(/\D/g, '');
-          if (numericValue.length <= 11) setEditData({ ...editData, phone: numericValue });
-      } else { setEditData({ ...editData, [name]: value }); }
-  };
-
-  const sifreModalKapat = () => {
-      setSifreModalAcik(false);
-      setSifreData({ oldPassword: '', newPassword: '', confirmPassword: '' });
-  };
-
-  const sifreDegistir = async () => {
-      if (!sifreData.oldPassword || !sifreData.newPassword || !sifreData.confirmPassword) { alert("Lütfen tüm alanları doldurunuz."); return; }
-      if (sifreData.newPassword !== sifreData.confirmPassword) { alert("Yeni şifreler birbiriyle uyuşmuyor!"); return; }
-      try {
-          const response = await fetch('http://localhost:3000/api/user/change-password', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: user.UserID, oldPassword: sifreData.oldPassword, newPassword: sifreData.newPassword })
-          });
-          const data = await response.json();
-          if (data.success) { alert("✅ " + data.message); sifreModalKapat(); } else { alert("❌ " + data.message); }
-      } catch (error) { console.error("Hata:", error); }
-  };
-
-  const bilgileriGuncelle = async () => {
-      if(editData.phone.length < 10) { alert("Lütfen geçerli bir telefon numarası giriniz."); return; }
-      try {
-          const response = await fetch('http://localhost:3000/api/user/update', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: user.UserID, fullName: editData.fullName, address: editData.address, phone: editData.phone })
-          });
-          const data = await response.json();
-          if (data.success) {
-              alert("✅ Bilgileriniz güncellendi!");
-              setUser(data.user);
-              sessionStorage.setItem("user", JSON.stringify(data.user));
-          }
-      } catch (error) { console.error("Hata:", error); }
-  };
-
-  const cikisYap = () => { sessionStorage.clear(); navigate('/login'); };
-  const detayAc = (siparis) => { setSecilenSiparis(siparis); setModalAcik(true); };
-
-  if (loading) return <div style={{padding:'100px', textAlign:'center', fontSize:'20px'}}>⏳ Profil yükleniyor...</div>;
+  if (state === 'loading') return <div className="gm-skel ac-skel"><i /><i /><i /></div>;
+  if (state === 'error') return <div className="gm-empty"><h3>Siparişler yüklenemedi</h3><p>Sunucuya ulaşılamadı.</p></div>;
+  if (!orders.length) {
+    return (
+      <div className="gm-empty co-empty">
+        <span className="co-empty__icon"><BoxIcon size={30} /></span>
+        <h3>Henüz siparişin yok</h3>
+        <p>İlk siparişini verdiğinde burada takip edebileceksin. HOSGELDIN kuponunu unutma!</p>
+        <div className="co-empty__cta"><Link to="/home" className="gm-btn">Alışverişe başla</Link></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="page-wrapper" style={{ backgroundColor: '#f8f9fa', minHeight: '100vh' }}>
-      
-      {/* 🍊 YENİ: ALIŞVERİŞE DÖN NAVBARI (Tüm sayfalarda standart yaptık) */}
-      <div style={{ background: 'linear-gradient(135deg, #ff9f43 0%, #ff6b6b 100%)', padding: '15px 0', boxShadow: '0 4px 15px rgba(0,0,0,0.1)', marginBottom: '30px' }}>
-        <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-           <h2 style={{ margin: 0, fontSize: '24px', color: 'white', fontWeight: '800' }}>👤 Hesabım</h2>
-           <button 
-             onClick={() => navigate('/home')} 
-             style={{ backgroundColor: 'white', color: '#ff6b6b', border: 'none', padding: '8px 25px', borderRadius: '30px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}
-           >
-             &larr; Alışverişe Dön
-           </button>
-        </div>
-      </div>
-
-      {/* Sipariş Detay Modalı */}
-      {modalAcik && secilenSiparis && (
-        <div className="modal-overlay" onClick={() => setModalAcik(false)}>
-            <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
-                <div className="dm-header">
-                    <h3>Sipariş Detayı <span style={{color:'#888'}}>#{secilenSiparis.id + 1000}</span></h3>
-                    <button className="dm-close" onClick={() => setModalAcik(false)}>X</button>
-                </div>
-                <div className="dm-info-bar">
-                    <div>📅 <strong>Tarih:</strong> {secilenSiparis.date}</div>
-                    <div>📦 <strong>Genel Durum:</strong> <span className="status-badge green">{secilenSiparis.status}</span></div>
-                </div>
-                <div className="dm-products">
-                    {secilenSiparis.items.map((item, index) => (
-                        <div key={index} className="dm-item">
-                            <img src={item.img} alt={item.name} />
-                            <div className="dm-item-info">
-                                <h4>{item.name}</h4>
-                                <p style={{fontSize:'13px', color:'#666'}}>Beden: <strong>{item.size || 'M'}</strong> • Satıcı: <strong>{item.seller}</strong></p>
-                                {/* 🚀 ÜRÜN BAZLI BAĞIMSIZ DURUM BURADA GÖRÜNÜR */}
-                                <span className={`status-badge ${String(item.itemStatus || '').toLowerCase().includes('iptal') ? 'red' : (item.itemStatus === 'Teslim Edildi' ? 'green' : 'orange')}`} style={{fontSize:'11px', padding:'2px 8px'}}>
-                                    {item.itemStatus}
-                                </span>
-                                <div className="dm-price-row"><span>{item.qty} Ad x {item.price} TL</span><strong>{(item.qty * item.price).toFixed(2)} TL</strong></div>
-                            </div>
-                            <div style={{display:'flex', flexDirection:'column', gap:'8px', alignSelf:'center'}}>
-                              <button onClick={() => yorumaGit(item.productId)} style={{background:'none', border:'1px solid #ff9f43', color:'#ff9f43', borderRadius:'5px', cursor:'pointer', padding:'5px 10px', fontSize:'12px', fontWeight:'bold'}}>⭐ Yorum Yap</button>
-                              {!String(item.itemStatus || '').toLowerCase().includes('iptal') && item.itemStatus !== 'Teslim Edildi' && (
-                                <button onClick={() => handleCancelItemByUser(secilenSiparis.id, item.productId, item.itemStatus)}
-                                  style={{background:'#e74c3c', border:'none', color:'white', borderRadius:'5px', cursor:'pointer', padding:'6px 10px', fontSize:'12px', fontWeight:'bold'}}>
-                                  ✖ İptal Et
-                                </button>
-                              )}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                <div className="dm-footer"><span>Toplam Tutar:</span><span className="dm-total">{secilenSiparis.total.toFixed(2)} TL</span></div>
+    <div className="ac-orders">
+      {orders.map((o) => {
+        const durum = siparisDurumu(o.items);
+        const acik = open === o.OrderID;
+        return (
+          <article key={o.OrderID} className="ac-order">
+            <div className="ac-order__head">
+              <div><span>Sipariş no</span><strong>#{o.OrderID}</strong></div>
+              <div><span>Tarih</span><strong>{tarih(o.OrderDate)}</strong></div>
+              <div><span>Tutar</span><strong>{fiyat(o.TotalAmount)}</strong></div>
+              <span className={`ac-status ${durumSinifi(durum)}`}>{durum}</span>
+              <button type="button" className="ac-order__toggle" onClick={() => setOpen(acik ? null : o.OrderID)} aria-expanded={acik}>
+                {acik ? 'Gizle' : 'Detaylar'}
+              </button>
             </div>
-        </div>
-      )}
 
-      {/* Şifre Modalı */}
-      {sifreModalAcik && (
-        <div className="modal-overlay"> 
-            <div className="password-modal">
-                <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', borderBottom:'1px solid #eee', marginBottom:'20px', paddingBottom:'10px'}}>
-                    <h3 style={{margin:0}}>🔑 Şifre Değiştir</h3>
-                    <button onClick={sifreModalKapat} style={{background:'none', border:'none', fontSize:'20px', cursor:'pointer', color:'#999'}}>X</button>
-                </div>
-                <div className="form-group" style={{marginBottom:'15px'}}><label>Mevcut Şifre</label><input type="password" value={sifreData.oldPassword} onChange={(e) => setSifreData({...sifreData, oldPassword: e.target.value})} placeholder="Eski şifre" /></div>
-                <div className="form-group" style={{marginBottom:'15px'}}><label>Yeni Şifre</label><input type="password" value={sifreData.newPassword} onChange={(e) => setSifreData({...sifreData, newPassword: e.target.value})} placeholder="Yeni şifre" /></div>
-                <div className="form-group" style={{marginBottom:'20px'}}><label>Yeni Şifre (Tekrar)</label><input type="password" value={sifreData.confirmPassword} onChange={(e) => setSifreData({...sifreData, confirmPassword: e.target.value})} placeholder="Yeni şifre tekrar" /></div>
-                <div style={{display:'flex', gap:'10px'}}>
-                    <button className="btn-save" style={{gridColumn:'auto', flex:1}} onClick={sifreDegistir}>Güncelle</button>
-                    <button className="btn-outline" onClick={sifreModalKapat} style={{flex:1}}>İptal</button>
-                </div>
-            </div>
-        </div>
-      )}
-
-      {/* ANA İÇERİK */}
-      <div className="dashboard-container" style={{ paddingTop: 0 }}>
-        <div className="content-card">
-            {activeTab === 'orders' && (
-                <div className="tab-content">
-                    {/* 🚀 SİPARİŞLERİ EN ÜSTE ALAN DÜZENLEME */}
-                    <h2 className="tab-title" style={{ marginTop: 0 }}>Sipariş Geçmişim ({orders.length})</h2>
-                    {orders.length === 0 ? <div className="no-data">Henüz siparişiniz yok.</div> : 
-                        orders.map(order => (
-                            <div key={order.id} className="order-item">
-                                <div className="order-top">
-                                    <div><span className="order-no">#{order.id + 1000}</span><span className="order-date">{order.date}</span></div>
-                                    {/* 🚀 ANA ROZET: Siparişin GENEL (ORTAK) durumuna bakar */}
-                                    <span className={`status-badge ${
-                                      order.status === 'Hazırlanıyor' ? 'orange' :
-                                      order.status === 'Kargoya Verildi' ? 'blue' :
-                                      (String(order.status || '').toLowerCase().includes('iptal') ? 'red' : 'green')
-                                    }`}>
-                                        {order.status}
-                                    </span>
-                                </div>
-                                <div className="order-mid">
-                                    <div className="order-images">{order.items.map((item, idx) => (<img key={idx} src={item.img} title={item.name} alt="p" />))}</div>
-                                    <div className="order-price">{order.total.toFixed(2)} TL</div>
-                                </div>
-                                <div className="order-bot">
-                                    <button className="btn-outline" onClick={() => detayAc(order)}>Detayları Gör</button>
-                                    <button className="btn-primary" onClick={() => tekrarSiparisVer(order)}>Tekrar Sipariş Ver</button>
-                                </div>
-                            </div>
-                        ))
-                    }
-                </div>
-            )}
-
-            {activeTab === 'info' && (
-                <div className="tab-content">
-                    <h2 className="tab-title" style={{ marginTop: 0 }}>Profil Bilgilerim</h2>
-                    <div className="info-grid">
-                        <div className="info-group"><label>Kullanıcı Adı</label><input type="text" defaultValue={user?.Username || '-'} disabled className="disabled-input" /></div>
-                        <div className="info-group"><label>E-Posta</label><input type="email" defaultValue={user?.Email} disabled className="disabled-input" /></div>
-                        <div className="info-group"><label>Ad Soyad</label><input name="fullName" type="text" value={editData.fullName} onChange={handleEditChange} /></div>
-                        <div className="info-group"><label>Telefon</label><input name="phone" type="text" value={editData.phone} onChange={handleEditChange} placeholder="05XXXXXXXXX" maxLength="11" /></div>
-                        <div className="info-group full-width"><label>Kayıtlı Adres</label><textarea name="address" value={editData.address} onChange={handleEditChange} rows="4"></textarea></div>
-                        <button className="btn-save" onClick={bilgileriGuncelle}>Değişiklikleri Kaydet</button>
+            <ul className="ac-order__items">
+              {o.items.map((it) => {
+                const st = String(it.ItemStatus || '');
+                const iptalEdilebilir = !st.toLowerCase().includes('iptal') && st !== 'Teslim Edildi' && st !== 'Kargoya Verildi';
+                return (
+                  <li key={`${it.ProductID}-${it.Size}`}>
+                    <Link to={`/product/${it.ProductID}`} className="ac-thumb"><img src={kucukResim(it.ImageURL)} alt="" onError={(e) => resimHatasi(e, it.ImageURL)} /></Link>
+                    <div className="ac-order__info">
+                      <Link to={`/product/${it.ProductID}`}>{it.ProductName}</Link>
+                      <small>{it.SellerName} · Beden {it.Size} · {it.Quantity} adet · {fiyat(it.UnitPrice)}</small>
+                      <span className={`ac-status ac-status--sm ${durumSinifi(st)}`}>{st || 'Hazırlanıyor'}</span>
                     </div>
-                </div>
-            )}
-
-            {activeTab === 'settings' && (
-                <div className="tab-content">
-                    <h2 className="tab-title" style={{ marginTop: 0 }}>Hesap Ayarları</h2>
-                    <div className="settings-list">
-                        <div className="setting-item">
-                            <div><h4>Şifre Değiştir</h4><p>Hesap güvenliğiniz için şifrenizi güncelleyin.</p></div>
-                            <button className="btn-outline" onClick={() => setSifreModalAcik(true)}>Güncelle</button>
-                        </div>
-                        <div className="setting-item"><div><h4>Bildirimler</h4><p>Kampanya bildirimlerini yönetin.</p></div><div className="toggle-switch">Açık</div></div>
-                        <div className="setting-item delete-account"><div><h4>Hesabı Sil</h4><p>Bu işlem geri alınamaz.</p></div><button className="btn-danger">Hesabı Sil</button></div>
+                    <div className="ac-order__acts">
+                      {st === 'Teslim Edildi' && <Link to={`/product/${it.ProductID}`} className="gm-btn gm-btn--outline ac-small">Değerlendir</Link>}
+                      {iptalEdilebilir && (
+                        <button type="button" className="ac-link" disabled={busy === `${o.OrderID}-${it.ProductID}`} onClick={() => iptal(o, it)}>İptal et</button>
+                      )}
                     </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {acik && (
+              <div className="ac-order__detail">
+                <div>
+                  <h4>Teslimat adresi</h4>
+                  <p>{o.ShippingAddress || 'Bu sipariş için adres kaydı yok.'}</p>
                 </div>
+                <dl className="co-sum">
+                  {o.Subtotal != null && <div><dt>Ürünler</dt><dd>{fiyat(o.Subtotal)}</dd></div>}
+                  {o.ShippingFee != null && <div><dt>Kargo</dt><dd>{Number(o.ShippingFee) ? fiyat(o.ShippingFee) : 'Ücretsiz'}</dd></div>}
+                  {Number(o.DiscountAmount) > 0 && <div className="co-sum__disc"><dt>Kupon {o.CouponCode ? `(${o.CouponCode})` : ''}</dt><dd>−{fiyat(o.DiscountAmount)}</dd></div>}
+                  <div className="co-sum__total"><dt>Toplam</dt><dd>{fiyat(o.TotalAmount)}</dd></div>
+                </dl>
+                <button type="button" className="gm-btn gm-btn--outline" onClick={() => tekrarAl(o)}>Tekrar sipariş ver</button>
+              </div>
             )}
-        </div>
-
-        <div className="sidebar-card">
-            <div className="user-summary">
-                <div className="avatar-circle">{user?.FullName?.charAt(0).toUpperCase() || 'U'}</div>
-                <h3>{user?.FullName}</h3>
-                <span>{user?.Username ? `@${user?.Username}` : user?.Email}</span>
-            </div>
-            <nav className="sidebar-nav">
-                <button className={activeTab === 'orders' ? 'active' : ''} onClick={() => setActiveTab('orders')}>📦 Siparişlerim</button>
-                <button className={activeTab === 'info' ? 'active' : ''} onClick={() => setActiveTab('info')}>👤 Bilgilerim</button>
-                <button className={activeTab === 'settings' ? 'active' : ''} onClick={() => setActiveTab('settings')}>⚙️ Ayarlar</button>
-            </nav>
-            <button className="logout-btn-large" onClick={cikisYap}>🚪 Çıkış Yap</button>
-        </div>
-
-      </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
 
-export default Profile;
+/* ------------------------- Kuponlarım ------------------------- */
+function Kuponlar({ notify }) {
+  const navigate = useNavigate();
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    fetch(`${API_URL}/api/coupons`).then((r) => r.json()).then((d) => setList(Array.isArray(d) ? d : [])).catch(() => setList([]));
+  }, []);
+  if (!list) return <div className="gm-skel ac-skel"><i /><i /></div>;
+  if (!list.length) return <div className="gm-empty"><h3>Şu an tanımlı kupon yok</h3><p>Yeni kampanyalar eklendiğinde burada göreceksin.</p></div>;
+
+  const kopyala = async (code) => {
+    try { await navigator.clipboard.writeText(code); notify(`${code} kopyalandı`); } catch { notify(code); }
+  };
+  const kullan = (code) => { sessionStorage.setItem(KUPON_KEY, code); navigate('/cart'); };
+  const etiket = (c) => (c.type === 'percent' ? `%${c.value}` : c.type === 'amount' ? fiyat(c.value).replace(',00', '') : 'Kargo');
+  const durumYazi = { active: 'Kullanılabilir', used: 'Kullanıldı', expired: 'Süresi doldu' };
+
+  return (
+    <div className="ac-coupons">
+      {list.map((c) => (
+        <article key={c.code} className={`ac-coupon ${c.status !== 'active' ? 'is-off' : ''}`}>
+          <div className="ac-coupon__value">
+            <strong>{etiket(c)}</strong>
+            <span>{c.type === 'shipping' ? 'bedava' : 'indirim'}</span>
+          </div>
+          <div className="ac-coupon__body">
+            <p className="ac-coupon__title">{c.title}</p>
+            <p className="ac-coupon__desc">{c.description}</p>
+            <ul>
+              {c.minAmount > 0 && <li>En az {fiyat(c.minAmount)} sepet</li>}
+              {c.maxDiscount && <li>En fazla {fiyat(c.maxDiscount)} indirim</li>}
+              <li>{c.expiresAt ? `Son gün: ${tarih(c.expiresAt)}` : 'Süresiz'}</li>
+              <li>{c.limit > 1 ? `${c.limit} kez kullanılabilir (${c.used} kullanıldı)` : 'Tek kullanımlık'}</li>
+            </ul>
+            <div className="ac-coupon__foot">
+              <button type="button" className="ac-code" onClick={() => kopyala(c.code)} title="Kodu kopyala">{c.code}</button>
+              {c.status === 'active'
+                ? <button type="button" className="gm-btn ac-small" onClick={() => kullan(c.code)}>Sepette kullan</button>
+                : <span className={`ac-status ${c.status === 'used' ? 'is-done' : 'is-cancel'}`}>{durumYazi[c.status]}</span>}
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------- Bilgilerim ------------------------- */
+function Bilgiler({ user, onSaved, notify }) {
+  const [f, setF] = useState({ fullName: user.FullName || '', phone: user.PhoneNumber || '', address: user.Address || '' });
+  const [busy, setBusy] = useState(false);
+  const kaydet = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await fetch(`${API_URL}/api/user/update`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: user.UserID, ...f }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success) { onSaved(d.user); notify('Bilgilerin güncellendi'); }
+      else notify(d.message || 'Kaydedilemedi.', 'err');
+    } catch { notify('Kaydedilemedi.', 'err'); }
+    setBusy(false);
+  };
+  return (
+    <form className="co-card ac-form" onSubmit={kaydet}>
+      <div className="co-fields">
+        <label className="co-field"><span>Ad soyad</span><input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} required /></label>
+        <label className="co-field"><span>Telefon</span><input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></label>
+        <label className="co-field"><span>E-posta</span><input value={user.Email || ''} disabled /></label>
+        <label className="co-field"><span>Kullanıcı adı</span><input value={user.Username || ''} disabled /></label>
+        <label className="co-field co-field--wide"><span>Varsayılan teslimat adresi</span><textarea rows={3} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
+      </div>
+      <p className="gm-muted ac-hint">E-posta ve kullanıcı adı değiştirilemez. Telefon numaran şifreni unuttuğunda doğrulama için kullanılır.</p>
+      <button type="submit" className="gm-btn" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}</button>
+    </form>
+  );
+}
+
+/* ------------------------- Şifre ------------------------- */
+function Sifre({ user, notify }) {
+  const [f, setF] = useState({ eski: '', yeni: '', tekrar: '' });
+  const [busy, setBusy] = useState(false);
+  const kaydet = async (e) => {
+    e.preventDefault();
+    if (f.yeni.length < 6 || !/\d/.test(f.yeni) || !/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(f.yeni)) return notify('Yeni şifre en az 6 karakter olmalı, harf ve rakam içermeli.', 'err');
+    if (f.yeni !== f.tekrar) return notify('Yeni şifreler birbiriyle aynı değil.', 'err');
+    setBusy(true);
+    try {
+      const r = await fetch(`${API_URL}/api/user/change-password`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.UserID, oldPassword: f.eski, newPassword: f.yeni }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success) { notify('Şifren güncellendi'); setF({ eski: '', yeni: '', tekrar: '' }); }
+      else notify(d.message || 'Şifre değiştirilemedi.', 'err');
+    } catch { notify('Şifre değiştirilemedi.', 'err'); }
+    setBusy(false);
+  };
+  return (
+    <form className="co-card ac-form ac-form--narrow" onSubmit={kaydet}>
+      <div className="co-fields">
+        <label className="co-field co-field--wide"><span>Mevcut şifre</span><input type="password" value={f.eski} onChange={(e) => setF({ ...f, eski: e.target.value })} autoComplete="current-password" required /></label>
+        <label className="co-field co-field--wide"><span>Yeni şifre</span><input type="password" value={f.yeni} onChange={(e) => setF({ ...f, yeni: e.target.value })} autoComplete="new-password" required /></label>
+        <label className="co-field co-field--wide"><span>Yeni şifre (tekrar)</span><input type="password" value={f.tekrar} onChange={(e) => setF({ ...f, tekrar: e.target.value })} autoComplete="new-password" required /></label>
+      </div>
+      <p className="gm-muted ac-hint">En az 6 karakter; en az bir harf ve bir rakam.</p>
+      <button type="submit" className="gm-btn" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Şifreyi güncelle'}</button>
+    </form>
+  );
+}
+
+/* ------------------------- Sayfa ------------------------- */
+export default function Profile() {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const sekme = SEKMELER.some(([k]) => k === params.get('sekme')) ? params.get('sekme') : 'siparisler';
+  const { favs, cartCount, toast, notify } = useMagaza();
+  const [user, setUser] = useState(getSession('user'));
+
+  useEffect(() => {
+    document.title = `${SEKMELER.find(([k]) => k === sekme)[1]} · E-GİYİM`;
+    window.scrollTo({ top: 0 });
+  }, [sekme]);
+
+  const cikis = () => { clearSession('user'); navigate('/login'); };
+  const kaydedildi = (u) => {
+    setUser(u);
+    saveSession('user', u, Boolean(localStorage.getItem('egiyim_session_user')));
+  };
+  const bas = (user?.FullName || 'K').split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+  const baslik = SEKMELER.find(([k]) => k === sekme)[1];
+
+  return (
+    <div className="gm-page">
+      <StoreHeader favCount={favs.length} cartCount={cartCount} />
+      {toast && <div className={`gm-toast gm-toast--${toast.type}`} role="status">{toast.text}</div>}
+
+      <main className="gm-main">
+        <div className="ac-layout">
+          <aside className="ac-side">
+            <div className="ac-user">
+              <span className="ac-avatar">{bas}</span>
+              <div><strong>{user?.FullName}</strong><small>{user?.Email}</small></div>
+            </div>
+            <nav className="ac-nav">
+              {SEKMELER.map(([k, l, Icon]) => (
+                <button key={k} type="button" className={sekme === k ? 'is-on' : ''} onClick={() => setParams({ sekme: k })}>
+                  <Icon size={19} />{l}
+                </button>
+              ))}
+              <Link to="/favorites"><HeartIcon size={19} />Favorilerim{favs.length ? <em>{favs.length}</em> : null}</Link>
+              <button type="button" className="ac-nav__out" onClick={cikis}><LogoutIcon size={19} />Çıkış yap</button>
+            </nav>
+          </aside>
+
+          <section className="ac-content">
+            <h1>{baslik}</h1>
+            {sekme === 'siparisler' && <Siparisler user={user} notify={notify} />}
+            {sekme === 'kuponlar' && <Kuponlar notify={notify} />}
+            {sekme === 'bilgiler' && <Bilgiler user={user} onSaved={kaydedildi} notify={notify} />}
+            {sekme === 'sifre' && <Sifre user={user} notify={notify} />}
+          </section>
+        </div>
+      </main>
+
+      <StoreFooter />
+    </div>
+  );
+}

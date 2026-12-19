@@ -1,0 +1,23 @@
+{
+  "name": "e-giyim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E-GİYİM: yapay zeka destekli giyim e-ticaret sitesi (React + Express + SQL Server + FastAPI)",
+  "scripts": {
+    "kurulum": "node scripts/egiyim.js kurulum",
+    "start": "node scripts/egiyim.js basla",
+    "hizli": "node scripts/egiyim.js hizli",
+    "ai": "node scripts/egiyim.js ai",
+    "build": "npm --prefix frontend run build",
+    "demo": "node Backend/demo_veri.js",
+    "test": "node Backend/test_akis.js",
+    "test:ai": "cd ai-service && python -m pytest -q",
+    "db:hizlandir": "node Backend/db_hizlandir.js",
+    "db:disa-aktar": "node Backend/scripts/db-disa-aktar.js",
+    "db:kur": "node Backend/scripts/db-kur.js",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:log": "docker compose logs -f"
+  },
+  "engines": { "node": ">=20" }
+}

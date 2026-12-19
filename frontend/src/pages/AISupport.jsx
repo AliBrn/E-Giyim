@@ -1,319 +1,283 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { API_URL } from '../config';
+import { getSession } from '../session';
+import StoreHeader from '../components/store/StoreHeader';
+import { CameraIcon, SparkIcon } from '../components/store/Icons';
+import { LeafMark } from '../components/Logo';
+import useMagaza from '../utils/useMagaza';
+import { BOS_RESIM, fiyat, kategoriAdi, renkAdi, kucukResim, resimHatasi } from '../utils/katalog';
+import '../components/store/store.css';
 import './AISupport.css';
 
-function AISupport() {
-    const navigate = useNavigate();
-    const userString = sessionStorage.getItem("user");
-    const user = userString ? JSON.parse(userString) : null;
+const ONERILER = [
+  '500 TL altı erkek tişört öner',
+  'Yazlık kadın elbise arıyorum',
+  'Erkek ofis kombini önerir misin?',
+  'Lacivert pantolonun üstüne ne giyilir?',
+  'Keten gömlek nasıl yıkanır?',
+  'Siparişlerim ne durumda?',
+];
 
-    // 1. State Tanımlamaları
-    const [messages, setMessages] = useState([
-        { id: 1, role: 'assistant', text: 'Merhaba! Ben StyleAI. Moda danışmanın, veri analizcin ve performans odaklı alışveriş asistanınım. Sana nasıl yardımcı olayım?' }
-    ]);
-    const [inputValue, setInputValue] = useState("");
-    const [isLoading, setIsLoading] = useState(false);
-    const [imageFile, setImageFile] = useState(null);
-    const [imagePreview, setImagePreview] = useState(null);
-    const [imageName, setImageName] = useState("");
-    const [simLoading, setSimLoading] = useState(false);
-    const [simResults, setSimResults] = useState([]);
-    const [simError, setSimError] = useState(null);
-    const [simStatus, setSimStatus] = useState("");
-    
-    const chatEndRef = useRef(null);
+// Modelin **kalın** yazısını gösterir, diğer markdown işaretlerini temizler
+const zenginMetin = (t) => String(t || '').replace(/^#+\s*/gm, '').split(/(\*\*[^*]+\*\*)/g)
+  .map((p, i) => (p.startsWith('**') && p.endsWith('**') && p.length > 4 ? <strong key={i}>{p.slice(2, -2)}</strong> : p.replace(/\*\*/g, '')));
 
-    // 2. Mesajlar değiştikçe aşağı kaydırma
-    const scrollToBottom = () => {
-        chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    };
+const buyukHarf = (s) => (s ? s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1) : '');
 
-    useEffect(() => {
-        scrollToBottom();
-    }, [messages, isLoading]);
-
-    // 3. Mesaj Gönderme Fonksiyonu
-    const handleSendMessage = async (e) => {
-        e.preventDefault();
-        if (!inputValue.trim() || isLoading) return;
-
-        const userMsg = { id: Date.now(), role: 'user', text: inputValue };
-        setMessages(prev => [...prev, userMsg]);
-        
-        const messageToSend = inputValue;
-        setInputValue("");
-        setIsLoading(true);
-
-        try {
-            const response = await fetch('http://localhost:3000/api/ai/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: messageToSend, userId: user?.UserID ?? null })
-            });
-
-            if (!response.ok) throw new Error("Sunucu hatası");
-
-            // Streaming (SSE over fetch)
-            const contentType = response.headers.get('content-type') || '';
-
-            // Eğer JSON dönerse (fallback)
-            if (contentType.includes('application/json')) {
-                const data = await response.json();
-                const assistantMsg = { id: Date.now() + 1, role: 'assistant', text: data.reply };
-                setMessages(prev => [...prev, assistantMsg]);
-                return;
-            }
-
-            const assistantId = Date.now() + 1;
-            setMessages(prev => [...prev, { id: assistantId, role: 'assistant', text: '' }]);
-
-            const reader = response.body?.getReader();
-            if (!reader) throw new Error("Streaming desteklenmiyor");
-
-            const decoder = new TextDecoder('utf-8');
-            let buffer = '';
-
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-
-                // SSE events are separated by double newline
-                const parts = buffer.split('\n\n');
-                buffer = parts.pop() || '';
-
-                for (const part of parts) {
-                    const lines = part.split('\n').map(l => l.trim());
-                    const dataLines = lines.filter(l => l.startsWith('data:'));
-                    if (dataLines.length === 0) continue;
-
-                    const dataStr = dataLines.map(l => l.replace(/^data:\s*/, '')).join('');
-                    try {
-                        const payload = JSON.parse(dataStr);
-                        if (payload.chunk) {
-                            setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, text: (m.text || '') + payload.chunk } : m));
-                        }
-                    } catch {
-                        // ignore parse errors
-                    }
-                }
-            }
-
-        } catch (error) {
-            console.error("Bağlantı Hatası:", error);
-            setMessages(prev => [...prev, { 
-                id: Date.now() + 1, 
-                role: 'assistant', 
-                text: 'Şu an bir bağlantı sorunu yaşıyorum. Lütfen backend sunucunun (server.js) çalıştığından emin ol abi.' 
-            }]);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const getImageSrc = (imgUrl) => {
-        if (!imgUrl) return "https://via.placeholder.com/300x400?text=Resim+Yok";
-        if (imgUrl.startsWith('http')) return imgUrl;
-        if (imgUrl.includes('clean_dataset')) return imgUrl.startsWith('/') ? imgUrl : `/${imgUrl}`;
-        if (imgUrl.includes('uploads')) {
-            const cleanPath = imgUrl.replace(/^\/+/, '');
-            return `http://localhost:3000/${cleanPath}`;
-        }
-        return imgUrl.startsWith('/') ? imgUrl : `/${imgUrl}`;
-    };
-
-    const handleImageChange = (e) => {
-        const f = e.target.files?.[0];
-        setSimError(null);
-        setSimResults([]);
-        setSimStatus("");
-        if (!f) {
-            setImageFile(null);
-            setImagePreview(null);
-            setImageName("");
-            return;
-        }
-        setImageFile(f);
-        setImageName(f.name || "");
-        setImagePreview(URL.createObjectURL(f));
-    };
-
-    const runVisualSearch = async () => {
-        if (!imageFile) return;
-        setSimLoading(true);
-        setSimError(null);
-        setSimResults([]);
-        setSimStatus("Görsel hazırlanıyor (vektör çıkarılıyor)...");
-        const t1 = setTimeout(() => setSimStatus("Ürünlerle karşılaştırıyorum (cosine similarity)..."), 700);
-        const t2 = setTimeout(() => setSimStatus("En iyi 5 ürünü seçip detayları getiriyorum..."), 1500);
-        try {
-            const fd = new FormData();
-            fd.append('image', imageFile);
-            const resp = await fetch('http://localhost:3000/api/ai/visual-search?topk=5', {
-                method: 'POST',
-                body: fd
-            });
-            const data = await resp.json();
-            if (!resp.ok) {
-                throw new Error(data?.error || 'Görsel arama hatası');
-            }
-            setSimResults(Array.isArray(data.results) ? data.results : []);
-            setSimStatus("");
-        } catch (err) {
-            setSimError(err.message || 'Hata oluştu');
-            setSimStatus("");
-        } finally {
-            clearTimeout(t1);
-            clearTimeout(t2);
-            setSimLoading(false);
-        }
-    };
-
-    // 4. Arayüz (JSX)
-    return (
-        <div className="ai-support-page">
-            <div className="ai-header-nav">
-                <button onClick={() => navigate('/home')} className="back-home-btn">
-                    &larr; Mağazaya Dön
-                </button>
-                <div className="header-title-box">
-                    <h1>🤖 Trendyol LLM Danışman</h1>
-                    <span className="online-status">Çevrimiçi</span>
-                </div>
-                <div style={{ width: '100px' }}></div>
-            </div>
-
-            <div className="ai-split-layout">
-                {/* Sol: Sohbet */}
-                <div className="ai-panel">
-                    <div className="ai-panel-header">
-                        <h3>StyleAI Sohbet</h3>
-                        <small style={{ color: '#666' }}>{user ? `UserID: ${user.UserID}` : 'Giriş yok'}</small>
-                    </div>
-                    <div className="chat-main-container">
-                        <div className="messages-list">
-                            {messages.map((msg) => (
-                                <div key={msg.id} className={`message-wrapper ${msg.role}`}>
-                                    <div className="message-bubble">
-                                        {msg.text}
-                                    </div>
-                                </div>
-                            ))}
-                            
-                            {isLoading && (
-                                <div className="message-wrapper assistant">
-                                    <div className="message-bubble typing">
-                                        <span className="dot"></span>
-                                        <span className="dot"></span>
-                                        <span className="dot"></span>
-                                    </div>
-                                </div>
-                            )}
-                            <div ref={chatEndRef} />
-                        </div>
-                    </div>
-                    <div className="chat-input-sticky">
-                        <form className="chat-form" onSubmit={handleSendMessage}>
-                            <input 
-                                type="text" 
-                                placeholder="Kombin önerisi iste veya ürün sor..." 
-                                value={inputValue}
-                                onChange={(e) => setInputValue(e.target.value)}
-                                disabled={isLoading}
-                            />
-                            <button type="submit" disabled={isLoading || !inputValue.trim()}>
-                                {isLoading ? "..." : "Gönder"}
-                            </button>
-                        </form>
-                    </div>
-                </div>
-
-                {/* Sağ: Görsel benzerlik */}
-                <div className="ai-panel">
-                    <div className="ai-panel-header">
-                        <h3>Görsel ile benzer ürün bul (Cosine Similarity)</h3>
-                        <small style={{ color: '#666' }}>Top 5</small>
-                    </div>
-                    <div className="vs-body">
-                        <div className="vs-upload">
-                            <div className="vs-card">
-                                <div style={{ fontWeight: 700, marginBottom: 8 }}>Kıyafet görseli yükle</div>
-                                <div className="vs-dropzone">
-                                    {imagePreview ? (
-                                        <img src={imagePreview} alt="preview" />
-                                    ) : (
-                                        <div className="vs-dropzone-placeholder">
-                                            Fotoğraf burada görünecek.
-                                            <br />
-                                            Mümkünse ürünü ortadan ve net çek.
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="vs-file-row">
-                                    <label className="vs-file-btn" htmlFor="vsFile">
-                                        Fotoğraf Seç
-                                    </label>
-                                    <input id="vsFile" className="vs-file-input" type="file" accept="image/*" onChange={handleImageChange} />
-                                    <div className="vs-file-name">
-                                        {imageName ? imageName : "Dosya seçilmedi"}
-                                    </div>
-                                </div>
-                                <div className="vs-actions">
-                                    <button onClick={runVisualSearch} disabled={!imageFile || simLoading}>
-                                        {simLoading ? "Aranıyor..." : "Benzerlerini Bul"}
-                                    </button>
-                                </div>
-                                {simError && <div style={{ marginTop: 10, color: '#e74c3c', fontWeight: 700 }}>{simError}</div>}
-                                {simLoading && simStatus && (
-                                    <div className="vs-info">{simStatus}</div>
-                                )}
-                                {!simLoading && simResults.length > 0 && (
-                                    <div className="vs-info">
-                                        Seçim mantığı: Yüklediğin fotoğrafı bir “görsel vektör”e çeviriyorum ve DB’deki ürün vektörleriyle
-                                        cosine similarity karşılaştırıyorum. Kartlardaki renk/kategori/marka bilgileri DB’den gelir; asıl sıralama
-                                        “Benzerlik Skoru”na göredir.
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="vs-results">
-                            {simResults.map((r, idx) => (
-                                <div key={idx} className="vs-item">
-                                    <img src={getImageSrc(r.product?.ImageURL)} alt={r.product?.ProductName} />
-                                    <div className="vs-item-body">
-                                        <div className="vs-item-title">{r.product?.ProductName}</div>
-                                        <div className="vs-item-meta">
-                                            <span>{(r.product?.Price ?? '').toString()} TL</span>
-                                            <span>Skor: {Number(r.score).toFixed(3)}</span>
-                                        </div>
-                                        <div className="vs-item-meta2">
-                                            {r.product?.Color && <span className="vs-pill">Renk: {r.product.Color}</span>}
-                                            {r.product?.Category && <span className="vs-pill">Kategori: {r.product.Category}</span>}
-                                            {r.product?.Brand && <span className="vs-pill">Marka: {r.product.Brand}</span>}
-                                            {r.product?.Gender && <span className="vs-pill">Cinsiyet: {r.product.Gender}</span>}
-                                            {r.product?.Season && <span className="vs-pill">Sezon: {r.product.Season}</span>}
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="vs-item-btn"
-                                            onClick={() => {
-                                                const pid = r.product?.ProductID;
-                                                if (!pid) return;
-                                                navigate(`/product/${pid}`);
-                                            }}
-                                        >
-                                            Ürüne Git
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+// RAG cevabıyla gelen ürünler: sohbet balonunun altında küçük kartlar
+function UrunKartlari({ urunler }) {
+  if (!urunler?.length) return null;
+  return (
+    <ul className="ai-picks">
+      {urunler.map((u) => (
+        <li key={`${u.parca || ''}-${u.id}`}>
+          <Link to={`/product/${u.id}`} className="ai-pick">
+            {u.parca && <span className="ai-pick__tag">{buyukHarf(u.parca)}</span>}
+            <span className="ai-pick__img">
+              <img src={kucukResim(u.resim)} alt="" loading="lazy" onError={(e) => resimHatasi(e, u.resim)} />
+            </span>
+            <strong>{u.ad}</strong>
+            <small>{[kategoriAdi(u.kategori), renkAdi(u.renk)].filter(Boolean).join(' · ')}</small>
+            <em>{fiyat(u.fiyat)}</em>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-export default AISupport;
+export default function AISupport() {
+  const user = getSession('user');
+  const { favs, cartCount } = useMagaza();
+  const ilkAd = (user?.FullName || '').split(' ')[0];
+
+  // ---------- Sohbet ----------
+  const [messages, setMessages] = useState([
+    { id: 1, role: 'assistant', text: `Merhaba${ilkAd ? ` ${ilkAd}` : ''}! Ben E-GİYİM stil asistanıyım. Bütçene ve tarzına göre ürün bulabilir, kombin önerebilir, siparişlerini ve sepetini kontrol edebilirim. Ne arıyorsun?` },
+  ]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const listRef = useRef(null);
+
+  useEffect(() => { document.title = 'Stil Asistanı · E-GİYİM'; }, []);
+  useEffect(() => {
+    if (window.location.hash === '#gorsel') {
+      setTimeout(() => document.getElementById('gorsel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    }
+  }, []);
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages, loading]);
+
+  const gonder = async (metin) => {
+    const text = (metin ?? input).trim();
+    if (!text || loading) return;
+    setMessages((m) => [...m, { id: Date.now(), role: 'user', text }]);
+    setInput('');
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/ai/chat`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text }),
+      });
+      if (!res.ok) throw new Error();
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const d = await res.json();
+        setMessages((m) => [...m, { id: Date.now() + 1, role: 'assistant', text: d.reply || 'Bir cevap oluşturamadım, tekrar dener misin?' }]);
+        return;
+      }
+      // Akış (SSE): cevap parça parça gelir
+      const id = Date.now() + 1;
+      setMessages((m) => [...m, { id, role: 'assistant', text: '' }]);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder('utf-8');
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop() || '';
+        parts.forEach((part) => {
+          const data = part.split('\n').filter((l) => l.trim().startsWith('data:')).map((l) => l.trim().replace(/^data:\s*/, '')).join('');
+          try {
+            const p = JSON.parse(data);
+            if (p.tur === 'baglam') {
+              setMessages((m) => m.map((x) => (x.id === id ? { ...x, urunler: p.urunler || [], kaynaklar: p.kaynaklar || [], niyet: p.niyet } : x)));
+            } else if (p.chunk) {
+              setMessages((m) => m.map((x) => (x.id === id ? { ...x, text: x.text + p.chunk } : x)));
+            }
+          } catch { /* yoksay */ }
+        });
+      }
+    } catch {
+      setMessages((m) => [...m, { id: Date.now() + 2, role: 'assistant', error: true, text: 'Şu an cevap veremiyorum. Sunucunun ve Ollama\'nın çalıştığından emin olup tekrar dener misin?' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ---------- Görsel arama ----------
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [drag, setDrag] = useState(false);
+  const [vs, setVs] = useState({ state: 'idle', results: [], error: null, step: '' });
+
+  const dosyaSec = (f) => {
+    if (!f || !f.type.startsWith('image/')) return;
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+    setVs({ state: 'idle', results: [], error: null, step: '' });
+  };
+
+  const ara = async () => {
+    if (!file) return;
+    setVs({ state: 'loading', results: [], error: null, step: 'Fotoğraf vektöre çevriliyor…' });
+    const t1 = setTimeout(() => setVs((v) => ({ ...v, step: 'Ürün vektörleriyle karşılaştırılıyor…' })), 1200);
+    const t2 = setTimeout(() => setVs((v) => ({ ...v, step: 'En benzer ürünler seçiliyor…' })), 3000);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await fetch(`${API_URL}/api/ai/visual-search?topk=8`, { method: 'POST', body: fd });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(d.error === 'visual_search_failed' || !d.error
+          ? 'Görsel arama şu an çalışmıyor. Yapay zeka servisinin açık olduğundan emin olup tekrar dene.'
+          : d.error);
+      }
+      setVs({ state: 'ready', results: Array.isArray(d.results) ? d.results : [], meta: d.meta || {}, error: null, step: '' });
+    } catch (e) {
+      setVs({ state: 'error', results: [], error: e.message, step: '' });
+    } finally {
+      clearTimeout(t1); clearTimeout(t2);
+    }
+  };
+
+  // Görsel aramadaki bir ürün için Stil Asistanı'na kombin sorusu gönderir
+  const kombinSor = (p) => {
+    const cins = { Men: 'erkek', Women: 'kadın', Boys: 'erkek çocuk', Girls: 'kız çocuk' }[p.Gender] || '';
+    const parca = [renkAdi(p.Color), kategoriAdi(p.Category)].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR');
+    gonder(`${cins ? cins + ' için ' : ''}${parca} ile ne giyilir? (${p.ProductName})`);
+    listRef.current?.closest('.ai-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const yuzde = (s) => Math.max(0, Math.min(100, Math.round(Number(s) * 100)));
+
+  return (
+    <div className="gm-page ai">
+      <StoreHeader favCount={favs.length} cartCount={cartCount} />
+
+      <main className="gm-main ai-main">
+        <div className="ai-intro">
+          <span className="gm-kicker">Yapay zeka</span>
+          <h1>Stil asistanın <em>burada.</em></h1>
+          <p>Ne aradığını yaz ya da beğendiğin bir kıyafetin fotoğrafını yükle; sana uygun ürünleri birlikte bulalım.</p>
+        </div>
+
+        <div className="ai-grid">
+          {/* ---------- Sohbet ---------- */}
+          <section className="ai-card ai-chat" aria-label="Stil asistanı sohbeti">
+            <header className="ai-card__head">
+              <span className="ai-avatar"><LeafMark size={22} color="#efe6d6" bg="#2f3b2c" /></span>
+              <div><strong>Stil Asistanı</strong><small><i className="ai-dot" /> Çevrimiçi · ürün, kombin, sipariş</small></div>
+            </header>
+
+            <div className="ai-messages" ref={listRef} aria-live="polite">
+              {messages.map((m) => (
+                <div key={m.id} className={`ai-msg ai-msg--${m.role} ${m.error ? 'is-error' : ''}`}>
+                  {m.role === 'assistant' && <span className="ai-msg__icon"><SparkIcon size={14} /></span>}
+                  <div className="ai-msg__body">
+                    {m.text ? <p>{m.role === 'assistant' ? zenginMetin(m.text) : m.text}</p> : <p className="ai-typing"><i /><i /><i /></p>}
+                    <UrunKartlari urunler={m.urunler} />
+                    {m.kaynaklar?.length > 0 && m.text && (
+                      <small className="ai-sources">Stil rehberinden: {m.kaynaklar.slice(0, 2).join(' · ')}</small>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {loading && messages[messages.length - 1]?.role === 'user' && <div className="ai-msg ai-msg--assistant"><span className="ai-msg__icon"><SparkIcon size={14} /></span><p className="ai-typing"><i /><i /><i /></p></div>}
+            </div>
+
+            {messages.length <= 2 && (
+              <div className="ai-suggest">
+                {ONERILER.map((o) => <button key={o} type="button" onClick={() => gonder(o)} disabled={loading}>{o}</button>)}
+              </div>
+            )}
+
+            <form className="ai-input" onSubmit={(e) => { e.preventDefault(); gonder(); }}>
+              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ör. 1000 TL altı kadın kot pantolon" disabled={loading} aria-label="Mesajın" maxLength={500} />
+              <button type="submit" disabled={loading || !input.trim()} aria-label="Gönder">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+              </button>
+            </form>
+          </section>
+
+          {/* ---------- Görselle ara ---------- */}
+          <section className="ai-card ai-visual" id="gorsel" aria-label="Görselle arama">
+            <header className="ai-card__head">
+              <span className="ai-avatar ai-avatar--clay"><CameraIcon size={20} /></span>
+              <div><strong>Görselle ara</strong><small>Fotoğraftaki kıyafete en çok benzeyen ürünler</small></div>
+            </header>
+
+            <label
+              className={`ai-drop ${drag ? 'is-drag' : ''} ${preview ? 'has-image' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+              onDragLeave={() => setDrag(false)}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); dosyaSec(e.dataTransfer.files?.[0]); }}
+            >
+              <input type="file" accept="image/*" onChange={(e) => dosyaSec(e.target.files?.[0])} />
+              {preview ? <img src={preview} alt="Yüklenen fotoğraf" /> : (
+                <span className="ai-drop__empty">
+                  <CameraIcon size={30} />
+                  <strong>Fotoğrafı sürükle ya da seç</strong>
+                  <small>Kıyafet ortada ve net olursa sonuçlar daha iyi olur.</small>
+                </span>
+              )}
+            </label>
+
+            <div className="ai-visual__acts">
+              {file && <span className="ai-file">{file.name}</span>}
+              <button type="button" className="gm-btn" disabled={!file || vs.state === 'loading'} onClick={ara}>
+                {vs.state === 'loading' ? 'Aranıyor…' : 'Benzerlerini bul'}
+              </button>
+            </div>
+
+            {vs.state === 'loading' && <p className="ai-step"><i className="ai-spin" />{vs.step}</p>}
+            {vs.state === 'error' && <p className="ai-err">{vs.error}</p>}
+            {vs.state === 'ready' && vs.results.length === 0 && <p className="ai-step">Benzer ürün bulunamadı. Farklı bir fotoğraf dene.</p>}
+
+            {vs.results.length > 0 && (
+              <>
+                {vs.meta?.kategori_tr && (
+                  <p className="ai-guess">Fotoğraftaki kıyafet: <strong>{buyukHarf(vs.meta.kategori_tr)}</strong></p>
+                )}
+                <p className="ai-note">Benzerlik oranı, fotoğrafın ile ürün resimlerinin yapay zeka "parmak izleri" arasındaki benzerliktir.</p>
+                <ul className="ai-results">
+                  {vs.results.map((r, i) => {
+                    const p = r.product || {};
+                    return (
+                      <li key={p.ProductID || i}>
+                        <Link to={`/product/${p.ProductID}`} state={{ product: p }} className="ai-res">
+                          <span className="ai-res__img"><img src={kucukResim(p.ImageURL)} alt="" onError={(e) => resimHatasi(e, p.ImageURL)} /></span>
+                          <span className="ai-res__body">
+                            <strong>{p.ProductName}</strong>
+                            <small>{[kategoriAdi(p.Category), p.Color && renkAdi(p.Color), p.Brand].filter(Boolean).join(' · ')}</small>
+                            <span className="ai-res__bar"><b style={{ width: `${yuzde(r.score)}%` }} /></span>
+                            <span className="ai-res__foot"><em>%{yuzde(r.score)} benzer</em><b>{p.Price != null ? fiyat(p.Price) : ''}</b></span>
+                          </span>
+                        </Link>
+                        <button type="button" className="ai-res__kombin" disabled={loading} onClick={() => kombinSor(p)}>
+                          Bununla ne giyilir?
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

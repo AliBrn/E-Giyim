@@ -1,5 +1,5 @@
 const express = require('express');
-const sql = require('mssql/msnodesqlv8');
+const { sql, ayarlar } = require('./db');
 const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
@@ -10,21 +10,56 @@ const MODEL_NAME = "llama3.2";
 const axios = require('axios');
 
 const app = express();
-app.use(cors());
+// CORS: çerezli istekler için sadece bilinen frontend adreslerine izin ver
+const IZINLI_ADRESLER = (process.env.FRONTEND_URL || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173')
+    .split(',').map((s) => s.trim());
+app.use(cors({ origin: (origin, cb) => cb(null, !origin || IZINLI_ADRESLER.includes(origin)), credentials: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/clean_dataset', express.static(path.join(__dirname, 'clean_dataset')));
+// Ürün fotoğrafları (19 bin resim): frontend/public/clean_dataset ya da RESIM_KLASORU
+const RESIM_KLASORU = process.env.RESIM_KLASORU || path.join(__dirname, '..', 'frontend', 'public', 'clean_dataset');
+app.use('/clean_dataset', express.static(RESIM_KLASORU, { maxAge: '1d' }));
 
 app.use(express.json());
 
+// Adres parametreleri sadece rakam olabilir (ör. /api/products/12). Aksi halde 400 döner.
+// Bu kural, adresten SQL'e değer taşıyan eski endpoint'leri de korur.
+for (const ad of ['id', 'userId', 'sellerId', 'productId', 'orderId', 'questionId']) {
+    app.param(ad, (req, res, next, deger) => (/^\d{1,10}$/.test(String(deger)) ? next() : res.status(400).json({ success: false, message: 'Geçersiz adres parametresi.' })));
+}
+
+// Kimlik doğrulama (giriş, kayıt, şifre sıfırlama) → auth.js
+const { registerAuthRoutes, runMigrations, stripSecrets } = require('./auth');
+
+// Oturum (çerez) ve erişim kontrolü → session.js
+const { sessionMiddleware, accessControl, registerSessionRoutes } = require('./session');
+app.use(sessionMiddleware);
+app.use(accessControl);
+
 // Veritabanı Ayarları
-const dbAyarlari = {
-    connectionString: 'Driver={SQL Server};Server=.\\SQLEXPRESS;Database=fotograf_db;Trusted_Connection=yes;'
-};
+const dbAyarlari = ayarlar(); // db.js: Windows'ta SQL Server Express, Docker'da SQL kullanıcı adı/şifre
 
 // Bağlantı
 sql.connect(dbAyarlari)
-    .then(() => console.log("✅ Veritabanına Bağlandı!"))
+    .then(async (pool) => {
+        console.log("✅ Veritabanına Bağlandı!");
+        try { await runMigrations(pool, sql); await runShopMigrations(pool); await runAdminMigrations(pool); }
+        catch (e) { console.error("❌ Migrasyon hatası:", e.message); }
+    })
     .catch(err => console.log("❌ Bağlantı Hatası:", err));
+
+registerAuthRoutes(app, sql, () => sql.connect(dbAyarlari));
+registerSessionRoutes(app, sql, () => sql.connect(dbAyarlari), stripSecrets);
+require('./catalog').registerCatalogRoutes(app, sql, () => sql.connect(dbAyarlari));
+const { registerShopRoutes, runShopMigrations } = require('./shop');
+registerShopRoutes(app, sql, () => sql.connect(dbAyarlari));
+require('./seller').registerSellerRoutes(app, sql, () => sql.connect(dbAyarlari));
+const { registerAdminRoutes, runAdminMigrations } = require('./admin');
+registerAdminRoutes(app, sql, () => sql.connect(dbAyarlari));
+
+// Yapay zeka (RAG) servisi köprüsü → rag.js  (ai-service klasöründeki Python servisi)
+const rag = require('./rag');
+rag.registerRagRoutes(app);
+rag.baslat(() => sql.connect(dbAyarlari), sql);
 
 // API ENDPOINTS
 
@@ -60,57 +95,17 @@ app.get('/api/products', async (req, res) => {
 });
 
 // 2. Arama: İsime veya Kategoriye Göre Ara
-app.get('/api/search', async (req, res) => {
-    const kelime = req.query.q; 
-    try {
-        if (!kelime) {
-             const result = await sql.query("SELECT * FROM Products WHERE IsActive = 1");
-             return res.json(result.recordset);
-        }
-        const result = await sql.query(`
-            SELECT * FROM Products 
-            WHERE IsActive = 1 AND (ProductName LIKE '%${kelime}%' OR Etiketler LIKE '%${kelime}%' OR Category LIKE '%${kelime}%')
-        `);
-        res.json(result.recordset);
-    } catch (err) { res.status(500).send(err.message); }
-});
+
 
 // 3. Yeni Kullanıcı Kaydı (Register)
-app.post('/api/register', async (req, res) => {
-    const { fullName, username, email, phone, password, address } = req.body;
-    try {
-        const check = await sql.query(`SELECT * FROM Users WHERE Email = '${email}' OR Username = '${username}'`);
-        if (check.recordset.length > 0) {
-            return res.status(400).json({ success: false, message: 'Bu E-Posta veya Kullanıcı Adı zaten kayıtlı!' });
-        }
-        await sql.query(`
-            INSERT INTO Users (FullName, Username, Email, PhoneNumber, Password, Address) 
-            VALUES ('${fullName}', '${username}', '${email}', '${phone}', '${password}', '${address}')
-        `);
-        res.json({ success: true, message: 'Kayıt başarılı' });
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 4. Kullanıcı Girişi (Login)
-app.post('/api/login', async (req, res) => {
-    const { email, password } = req.body;
-    try {
-        const sonuc = await sql.query(`SELECT * FROM Users WHERE Email = '${email}' AND Password = '${password}'`);
-        if (sonuc.recordset.length > 0) {
-            res.json({ success: true, user: sonuc.recordset[0] });
-        } else {
-            res.status(401).json({ success: false, message: "Hatalı E-posta veya Şifre!" });
-        }
-    } catch (err) {
-        res.status(500).json({ success: false, message: err.message });
-    }
-});
+
 
 // 5. TEK ÜRÜN DETAYI (ID'ye Göre Getir)
 app.get('/api/products/:id', async (req, res) => {
-    const id = req.params.id; 
+    const id = parseInt(req.params.id, 10) || 0;
     try {
         const query = `
             SELECT P.*, ISNULL(S.StoreName, 'Genel Satıcı') AS SellerName 
@@ -132,202 +127,32 @@ app.get('/api/products/:id', async (req, res) => {
 // --- FAVORİ İŞLEMLERİ ---
 
 // 6. Favori Listesini Getir
-app.get('/api/favorites/:userId', async (req, res) => {
-    const userId = req.params.userId;
-    try {
-        const query = `
-            SELECT P.*, ISNULL(S.StoreName, 'Genel Satıcı') AS SellerName 
-            FROM Favorites F
-            INNER JOIN Products P ON F.ProductID = P.ProductID
-            LEFT JOIN Sellers S ON P.SellerID = S.SellerID
-            WHERE F.UserID = ${userId}
-        `;
-        const result = await sql.query(query);
-        res.json(result.recordset);
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 7. Favori Ekle / Çıkar
-app.post('/api/favorites/toggle', async (req, res) => {
-    const { userId, productId } = req.body;
-    try {
-        const check = await sql.query(`SELECT * FROM Favorites WHERE UserID = ${userId} AND ProductID = ${productId}`);
-        if (check.recordset.length > 0) {
-            await sql.query(`DELETE FROM Favorites WHERE UserID = ${userId} AND ProductID = ${productId}`);
-            res.json({ action: 'removed', message: 'Favorilerden çıkarıldı' });
-        } else {
-            await sql.query(`INSERT INTO Favorites (UserID, ProductID) VALUES (${userId}, ${productId})`);
-            res.json({ action: 'added', message: 'Favorilere eklendi' });
-        }
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // --- SEPET İŞLEMLERİ ---
 
 // 8. Sepeti Getir
-app.get('/api/cart/:userId', async (req, res) => {
-    const userId = req.params.userId;
-    try {
-        const query = `
-            SELECT C.CartID, C.Quantity, C.Size, 
-                P.ProductID, P.ProductName, P.Price, P.ImageURL, P.Stock,
-                ISNULL(S.StoreName, 'Genel Satıcı') AS SellerName 
-            FROM Cart C
-            INNER JOIN Products P ON C.ProductID = P.ProductID
-            LEFT JOIN Sellers S ON P.SellerID = S.SellerID
-            WHERE C.UserID = ${userId}
-        `;
-        const result = await sql.query(query);
-        res.json(result.recordset);
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 9. Sepete Ekle
-app.post('/api/cart/add', async (req, res) => {
-    const { userId, productId, size } = req.body; 
-    const selectedSize = size || 'M'; 
 
-    try {
-        const check = await sql.query(`
-            SELECT * FROM Cart 
-            WHERE UserID = ${userId} AND ProductID = ${productId} AND Size = '${selectedSize}'
-        `);
-        
-        if (check.recordset.length > 0) {
-            await sql.query(`
-                UPDATE Cart SET Quantity = Quantity + 1 
-                WHERE UserID = ${userId} AND ProductID = ${productId} AND Size = '${selectedSize}'
-            `);
-            res.json({ message: 'Ürün adedi artırıldı' });
-        } else {
-            await sql.query(`
-                INSERT INTO Cart (UserID, ProductID, Quantity, Size) 
-                VALUES (${userId}, ${productId}, 1, '${selectedSize}')
-            `);
-            res.json({ message: 'Ürün sepete eklendi' });
-        }
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
 
 // 10. Sepet Adet Güncelleme
-app.post('/api/cart/update', async (req, res) => {
-    const { cartId, action } = req.body;
-    try {
-        if (action === 'increase') {
-            await sql.query(`UPDATE Cart SET Quantity = Quantity + 1 WHERE CartID = ${cartId}`);
-        } else if (action === 'decrease') {
-            const current = await sql.query(`SELECT Quantity FROM Cart WHERE CartID = ${cartId}`);
-            if (current.recordset[0].Quantity > 1) {
-                await sql.query(`UPDATE Cart SET Quantity = Quantity - 1 WHERE CartID = ${cartId}`);
-            }
-        }
-        res.json({ success: true });
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 11. Sepetten Sil
-app.post('/api/cart/remove', async (req, res) => {
-    const { cartId } = req.body;
-    try {
-        await sql.query(`DELETE FROM Cart WHERE CartID = ${cartId}`);
-        res.json({ success: true, message: 'Ürün sepetten silindi' });
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // --- SİPARİŞ İŞLEMLERİ ---
 
 // 12. Sipariş Oluştur
-app.post('/api/orders/create', async (req, res) => {
-    const { userId, address, cardName, cardNumber } = req.body;
 
-    try {
-        const cartItems = await sql.query(`
-            SELECT C.*, P.Price, P.Stock 
-            FROM Cart C 
-            INNER JOIN Products P ON C.ProductID = P.ProductID 
-            WHERE C.UserID = ${userId}
-        `);
-
-        if (cartItems.recordset.length === 0) {
-            return res.status(400).json({ message: "Sepetiniz boş!" });
-        }
-
-        let totalAmount = 0;
-        cartItems.recordset.forEach(item => {
-            totalAmount += item.Price * item.Quantity;
-        });
-        
-        if (totalAmount < 500) totalAmount += 29.99;
-
-        // 1. Ana siparişi oluştur
-        const orderResult = await sql.query(`
-            INSERT INTO Orders (UserID, TotalAmount, Status, OrderDate) 
-            VALUES (${userId}, ${totalAmount}, 'Hazırlanıyor', GETDATE());
-            SELECT SCOPE_IDENTITY() AS OrderID; 
-        `);
-        
-        const newOrderId = orderResult.recordset[0].OrderID;
-
-        // 2. Sepetteki her ürünü tek tek OrderDetails tablosuna işle
-        for (const item of cartItems.recordset) {
-            await sql.query(`
-                INSERT INTO OrderDetails (OrderID, ProductID, Quantity, UnitPrice, Size, ItemStatus)
-                VALUES (${newOrderId}, ${item.ProductID}, ${item.Quantity}, ${item.Price}, '${item.Size || 'M'}', 'Hazırlanıyor')
-            `);
-            await sql.query(`
-                UPDATE Products SET Stock = Stock - ${item.Quantity} 
-                WHERE ProductID = ${item.ProductID}
-            `);
-        }
-
-        // 3. Kullanıcının sepetini temizle
-        await sql.query(`DELETE FROM Cart WHERE UserID = ${userId}`);
-        
-        res.json({ success: true, message: "Sipariş başarıyla oluşturuldu!", orderId: newOrderId });
-
-    } catch (err) {
-        console.error("Sipariş Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
 
 // 13. Kullanıcının Siparişlerini Getir
-app.get('/api/orders/:userId', async (req, res) => {
-    const userId = req.params.userId;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        const query = `
-            SELECT 
-                O.OrderID, O.OrderDate, O.TotalAmount,
-                D.ItemStatus AS Status, -- 🚀 KRİTİK: O.Status yerine D.ItemStatus'u 'Status' adıyla çekiyoruz
-                P.ProductID, P.ProductName, P.ImageURL, P.Price, 
-                D.Quantity, D.Size, D.ItemStatus,
-                ISNULL(S.StoreName, 'Genel Satıcı') AS SellerName
-            FROM Orders O
-            INNER JOIN OrderDetails D ON O.OrderID = D.OrderID
-            INNER JOIN Products P ON D.ProductID = P.ProductID
-            LEFT JOIN Sellers S ON P.SellerID = S.SellerID
-            WHERE O.UserID = ${userId}
-            ORDER BY O.OrderDate DESC
-        `;
-        const result = await pool.request().query(query);
-        res.json(result.recordset);
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 13-B. Kullanıcı Ürün Bazlı İptal
 app.put('/api/orders/cancel-item', async (req, res) => {
@@ -358,6 +183,7 @@ app.put('/api/orders/cancel-item', async (req, res) => {
 
         const current = String(row.ItemStatus || '');
         if (current === 'Teslim Edildi') return res.status(400).json({ success: false, message: "Teslim edilen ürün iptal edilemez." });
+        if (current === 'Kargoya Verildi') return res.status(400).json({ success: false, message: "Kargoya verilen ürün iptal edilemez." });
         if (current.toLowerCase().includes('iptal')) return res.status(400).json({ success: false, message: "Bu ürün zaten iptal edilmiş." });
 
         const qty = clampInt(row.Quantity, 1, 1000000) || 1;
@@ -389,26 +215,13 @@ app.put('/api/orders/cancel-item', async (req, res) => {
 });
 
 // 14. Kullanıcı Bilgilerini Güncelle
-app.post('/api/user/update', async (req, res) => {
-    const { userId, fullName, address, phone } = req.body;
-    try {
-        await sql.query(`
-            UPDATE Users 
-            SET FullName = '${fullName}', Address = '${address}', PhoneNumber = '${phone}'
-            WHERE UserID = ${userId}
-        `);
-        const updatedUser = await sql.query(`SELECT * FROM Users WHERE UserID = ${userId}`);
-        res.json({ success: true, user: updatedUser.recordset[0] });
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // --- YORUM SİSTEMİ ---
 
 // 15. Yorumları Getir
 app.get('/api/reviews/:productId', async (req, res) => {
-    const productId = req.params.productId;
+    const productId = parseInt(req.params.productId, 10) || 0; // sayıya çevir: sorguya metin eklenmesin
     try {
         const query = `
             SELECT R.*, U.Username, U.FullName 
@@ -425,46 +238,13 @@ app.get('/api/reviews/:productId', async (req, res) => {
 });
 
 // 16. Yorum Ekle
-app.post('/api/reviews/add', async (req, res) => {
-    const { userId, productId, rating, comment } = req.body;
-    try {
-        const checkPurchase = await sql.query(`
-            SELECT * FROM OrderDetails OD
-            INNER JOIN Orders O ON OD.OrderID = O.OrderID
-            WHERE O.UserID = ${userId} AND OD.ProductID = ${productId}
-        `);
 
-        if (checkPurchase.recordset.length === 0) {
-            return res.status(403).json({ success: false, message: "Bu ürüne yorum yapmak için önce satın almalısınız." });
-        }
-
-        const checkExisting = await sql.query(`
-            SELECT * FROM Reviews 
-            WHERE UserID = ${userId} AND ProductID = ${productId}
-        `);
-
-        if (checkExisting.recordset.length > 0) {
-            return res.status(400).json({ success: false, message: "Bu ürün için zaten bir değerlendirme yaptınız. Teşekkürler!" });
-        }
-
-        await sql.query(`
-            INSERT INTO Reviews (ProductID, UserID, Rating, Comment, CreatedAt, IsApproved)
-            VALUES (${productId}, ${userId}, ${rating}, '${comment}', GETDATE(), 1)
-        `);
-
-        res.json({ success: true, message: "Yorumunuz başarıyla eklendi!" });
-
-    } catch (err) {
-        console.error("Yorum Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
 
 // --- SORU & CEVAP SİSTEMİ ---
 
 // 17. Bir Ürünün Sorularını Getir
 app.get('/api/questions/:productId', async (req, res) => {
-    const productId = req.params.productId;
+    const productId = parseInt(req.params.productId, 10) || 0; // sayıya çevir: sorguya metin eklenmesin
     try {
         const query = `
             SELECT Q.*, U.Username 
@@ -481,76 +261,15 @@ app.get('/api/questions/:productId', async (req, res) => {
 });
 
 // 18. Soru Sor
-app.post('/api/questions/add', async (req, res) => {
-    const { userId, productId, question } = req.body;
-    try {
-        await sql.query(`
-            INSERT INTO Questions (ProductID, UserID, Question)
-            VALUES (${productId}, ${userId}, '${question}')
-        `);
-        res.json({ success: true, message: "Sorunuz satıcıya iletildi!" });
-    } catch (err) {
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 19. Şifre Değiştirme
-app.post('/api/user/change-password', async (req, res) => {
-    const { userId, oldPassword, newPassword } = req.body;
-    
-    try {
-        const userCheck = await sql.query(`
-            SELECT * FROM Users WHERE UserID = ${userId} AND Password = '${oldPassword}'
-        `);
 
-        if (userCheck.recordset.length === 0) {
-            return res.status(400).json({ success: false, message: "Mevcut şifreniz hatalı!" });
-        }
-
-        await sql.query(`
-            UPDATE Users SET Password = '${newPassword}' WHERE UserID = ${userId}
-        `);
-
-        res.json({ success: true, message: "Şifreniz başarıyla güncellendi!" });
-
-    } catch (err) {
-        console.error("Şifre Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
 
 // --- server.js DOSYASINA EKLE ---
 
 // !20. SATICI GİRİŞİ (Seller Login)
-app.post('/api/seller-login', async (req, res) => {
-    const { email, password } = req.body;
-    try {
-        // Hem E-Posta hem de Kullanıcı Adı ile girişe izin verelim
-        const query = `
-            SELECT * FROM Sellers 
-            WHERE (Email = '${email}' OR Username = '${email}') 
-            AND PasswordHash = '${password}'
-        `;
-        
-        const result = await sql.query(query);
 
-        if (result.recordset.length > 0) {
-            const seller = result.recordset[0];
-
-            // Eğer satıcı onaylı değilse (IsActive = 0) giriş yapamasın
-            if (!seller.IsActive) {
-                return res.status(401).json({ success: false, message: "Hesabınız henüz onaylanmamış veya askıya alınmış!" });
-            }
-
-            res.json({ success: true, seller: seller });
-        } else {
-            res.status(401).json({ success: false, message: "Hatalı Kullanıcı Adı/E-Posta veya Şifre!" });
-        }
-    } catch (err) {
-        console.error("Satıcı Giriş Hatası:", err);
-        res.status(500).json({ success: false, message: "Sunucu hatası!" });
-    }
-});
 
 // --- server.js EN ALTINA EKLE ---
 
@@ -560,7 +279,7 @@ app.post('/api/seller-login', async (req, res) => {
 
 // 21. SATICI BİLGİLERİNİ TABLODAN OKU (HESAPLAMA YOK)
 app.get('/api/seller/stats/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     try {
         const pool = await sql.connect(dbAyarlari);
 
@@ -613,7 +332,7 @@ app.get('/api/seller/stats/:sellerId', async (req, res) => {
 
 // 22. SATICININ KENDİ ÜRÜNLERİNİ GETİR (Filtreleme Verileri Dahil)
 app.get('/api/seller/products/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     try {
         const pool = await sql.connect(dbAyarlari);
         
@@ -652,7 +371,7 @@ app.get('/api/seller/products/:sellerId', async (req, res) => {
 
 // !23. SATICININ MEVCUT FİLTRE SEÇENEKLERİNİ GETİR (Dinamik)
 app.get('/api/seller/filter-options/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     try {
         const pool = await sql.connect(dbAyarlari);
         
@@ -709,69 +428,62 @@ const upload = multer({ storage: storage });
 
 // ===== Görsel benzerlik araması (cosine similarity) =====
 // POST /api/ai/visual-search (multipart/form-data: image)
-const { spawn } = require('child_process');
 
 app.post('/api/ai/visual-search', upload.single('image'), async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: "image is required" });
 
         const imagePath = req.file.path; // full path
+        // Resim olmayan ya da çok büyük dosyaya anlaşılır cevap (eskiden "visual_search_failed" dönüyordu)
+        if (!/^image\//.test(req.file.mimetype || '')) {
+            fs.promises.unlink(imagePath).catch(() => {});
+            return res.status(400).json({ error: 'Lütfen bir resim dosyası (JPG, PNG, WEBP) yükle.' });
+        }
+        if (req.file.size > 10 * 1024 * 1024) {
+            fs.promises.unlink(imagePath).catch(() => {});
+            return res.status(400).json({ error: 'Fotoğraf en fazla 10 MB olabilir.' });
+        }
         const topK = parseInt(req.query.topk || req.body?.topk || 5);
         const topkSafe = Number.isFinite(topK) ? Math.max(1, Math.min(10, topK)) : 5;
 
-        const scriptPath = path.join(__dirname, 'ai_scripts', 'visual_search.py');
-        const py = spawn('python', [scriptPath, '--image', imagePath, '--topk', String(topkSafe)], { windowsHide: true });
-
-        let stdout = '';
-        let stderr = '';
-
-        py.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
-        py.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
-
-        py.on('close', async (code) => {
-            if (code !== 0) {
-                return res.status(500).json({ error: "visual_search_failed", details: stdout || stderr });
-            }
-
-            let parsed;
+        // Yeni yol: yapay zeka servisi (CLIP bir kez yüklü, vektörler bellekte → ~1 sn)
+        if (await rag.hazirMi()) {
             try {
-                parsed = JSON.parse(stdout.trim());
+                const bayt = await fs.promises.readFile(imagePath);
+                const d = await rag.gorselAra(bayt, req.file.originalname, topkSafe);
+                const ids = (d.sonuclar || []).map((x) => Number(x.id)).filter(Number.isInteger);
+                let urunler = [];
+                if (ids.length) {
+                    const pool = await sql.connect(dbAyarlari);
+                    const rq = pool.request();
+                    ids.forEach((id, i) => rq.input(`i${i}`, sql.Int, id));
+                    const r = await rq.query(`
+                        SELECT P.ProductID, P.ProductName, P.Price, P.ImageURL, P.Category, P.Brand, P.Color, P.Gender, P.Season,
+                               P.Rating, P.Stock, ISNULL(S.StoreName, N'E-GİYİM') AS SellerName
+                        FROM Products P LEFT JOIN Sellers S ON P.SellerID = S.SellerID
+                        WHERE P.ProductID IN (${ids.map((_, i) => `@i${i}`).join(',')})`);
+                    urunler = r.recordset;
+                }
+                const byId = new Map(urunler.map((p) => [p.ProductID, p]));
+                const results = (d.sonuclar || []).map((x) => ({ score: x.skor, product: byId.get(Number(x.id)) })).filter((x) => x.product);
+                fs.promises.unlink(imagePath).catch(() => {}); // kullanıcının fotoğrafı saklanmaz
+                return res.json({ results, meta: { model: d.model, kategori: d.kategori, kategori_tr: d.kategori_tr, olasilik: d.olasilik } });
             } catch (e) {
-                return res.status(500).json({ error: "invalid_python_json", details: stdout.slice(0, 500) });
+                if (e.durum === 400) {
+                    fs.promises.unlink(imagePath).catch(() => {});
+                    return res.status(400).json({ error: 'Bu dosya okunamadı. Başka bir fotoğraf dene.' });
+                }
+                if (e.durum === 503) {
+                    fs.promises.unlink(imagePath).catch(() => {});
+                    return res.status(503).json({ error: e.message });
+                }
+                console.warn('⚠️  Görsel arama servisi hata verdi:', e.message);
             }
+        }
 
-            if (parsed.error) {
-                return res.status(500).json({ error: "visual_search_error", details: parsed });
-            }
-
-            const results = Array.isArray(parsed.results) ? parsed.results : [];
-            const ids = results.map(r => r.productId).filter(Boolean);
-            if (ids.length === 0) return res.json({ results: [], meta: parsed });
-
-            // Fetch product details for those IDs
-            const pool = await sql.connect(dbAyarlari);
-            const idList = ids.join(',');
-            const q = `
-                SELECT 
-                    P.ProductID, P.ProductName, P.Price, P.ImageURL, P.Category, P.Brand, P.Color, P.Gender, P.Season,
-                    P.Rating, P.Stock, P.FastDelivery,
-                    ISNULL(S.StoreName, 'Genel Satıcı') AS SellerName
-                FROM Products P
-                LEFT JOIN Sellers S ON P.SellerID = S.SellerID
-                WHERE P.ProductID IN (${idList})
-            `;
-            const dbRes = await pool.request().query(q);
-            const products = dbRes.recordset || [];
-
-            // Preserve similarity order
-            const byId = new Map(products.map(p => [p.ProductID, p]));
-            const ordered = results.map(r => ({
-                score: r.score,
-                product: byId.get(r.productId)
-            })).filter(x => x.product);
-
-            return res.json({ results: ordered, meta: { model: parsed.model, dim: parsed.dim } });
-        });
+        // Yapay zeka servisi kapalı ya da hata verdi: teknik ayrıntıyı kullanıcıya gösterme
+        fs.promises.unlink(imagePath).catch(() => {});
+        return res.status(503).json({ error: 'Görsel arama şu an kullanılamıyor. Yapay zeka servisinin açık olduğundan emin olup tekrar dene ya da aramayı yazarak yap.' });
     } catch (err) {
         console.error("❌ visual-search error:", err.message);
         return res.status(500).json({ error: err.message });
@@ -788,124 +500,16 @@ app.post('/api/ai/visual-search', upload.single('image'), async (req, res) => {
 // --- server.js GÜNCEL (YEAR, TAGS ve SOFT DELETE AYARLI) ---
 
 // 25. YENİ ÜRÜN EKLE
-app.post('/api/seller/add-product', upload.single('image'), async (req, res) => {
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        
-        // Frontend'den gelen veriler (year ve tags olarak geliyor)
-        const { sellerId, name, price, stock, category, brand, color, gender, season, usage, tags, year } = req.body;
-        
-        let imageUrl = null;
-        if (req.file) {
-            imageUrl = `http://localhost:3000/uploads/${req.file.filename}`;
-        }
 
-        // DİKKAT: Veritabanındaki sütun adları: [Year] ve Tags
-        const query = `
-            INSERT INTO Products (
-                SellerID, ProductName, Price, Stock, Category, Brand, 
-                Color, Gender, Season, Usage, Tags, [Year],
-                ImageURL, IsActive, CreatedAt
-            )
-            VALUES (
-                ${sellerId}, '${name}', ${price}, ${stock}, '${category}', '${brand}', 
-                '${color}', '${gender}', '${season}', '${usage}', '${tags}', ${year || 2024},
-                '${imageUrl}', 1, GETDATE()
-            )
-        `;
-
-        await pool.request().query(query);
-        res.json({ message: 'Ürün başarıyla eklendi!' });
-
-    } catch (err) {
-        console.error("Ekleme Hatası:", err);
-        res.status(500).json({ message: err.message });
-    }
-});
 
 // 26. TEK ÜRÜN DETAYI (GÜNCELLEME İÇİN)
-app.get('/api/seller/product-details/:productId', async (req, res) => {
-    const productId = req.params.productId;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        // Veritabanından [Year] ve Tags sütunlarını çekiyoruz
-        const query = `
-            SELECT ProductName, Price, Stock, Category, Brand, Color, Gender, Season, Usage, ImageURL, Tags, [Year] 
-            FROM Products WHERE ProductID = ${productId}
-        `;
-        const result = await pool.request().query(query);
-        
-        if (result.recordset.length === 0) return res.status(404).json({ message: 'Ürün bulunamadı.' });
-        res.json(result.recordset[0]);
-    } catch (err) { res.status(500).send(err.message); }
-});
+
 
 // 27. ÜRÜN GÜNCELLE
-app.put('/api/seller/update-product/:productId', upload.single('image'), async (req, res) => {
-    const productId = req.params.productId;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        const { name, price, stock, category, brand, color, gender, season, usage, tags, year } = req.body;
 
-        let imageUpdateQuery = "";
-        
-        // Eğer RESİM DEĞİŞTİRİLİYORSA:
-        if (req.file) {
-            // 1. Eski resmi bul ve sil (Çünkü yerine yenisi geliyor, eskiye gerek yok)
-            const oldImageQuery = await pool.request().query(`SELECT ImageURL FROM Products WHERE ProductID = ${productId}`);
-            const oldUrl = oldImageQuery.recordset[0]?.ImageURL;
-
-            if (oldUrl) {
-                const oldFilename = oldUrl.split('/').pop();
-                const oldFilePath = path.join(__dirname, 'uploads', oldFilename);
-                if (fs.existsSync(oldFilePath)) fs.unlinkSync(oldFilePath); // Eski resmi sil
-            }
-
-            // 2. Yeni resmi kaydet
-            const imageUrl = `http://localhost:3000/uploads/${req.file.filename}`;
-            imageUpdateQuery = `, ImageURL = '${imageUrl}'`;
-        }
-
-        // [Year] ve Tags burada güncelleniyor
-        const query = `
-            UPDATE Products SET 
-                ProductName = '${name}', Price = ${price}, Stock = ${stock}, 
-                Category = '${category}', Brand = '${brand}',
-                Color = '${color}', Gender = '${gender}', Season = '${season}', Usage = '${usage}',
-                Tags = '${tags}', [Year] = ${year}
-                ${imageUpdateQuery}
-            WHERE ProductID = ${productId}
-        `;
-        
-        await pool.request().query(query);
-        res.json({ message: 'Ürün güncellendi!' });
-    } catch (err) { 
-        console.error("Güncelleme Hatası:", err);
-        res.status(500).json({ message: err.message });
-    }
-});
 
 // 28. ÜRÜN SİL (SOFT DELETE - PASİFE ÇEKME)
-app.delete('/api/seller/delete-product/:productId', async (req, res) => {
-    const productId = req.params.productId;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        
-        // 1. Veritabanından SİLMİYORUZ, IsActive = 0 yapıyoruz.
-        await pool.request().query(`UPDATE Products SET IsActive = 0 WHERE ProductID = ${productId}`);
-        
-        // 2. Sepet ve Favorilerden tamamen silebiliriz (İsteğe bağlı, temizlik için iyi olur)
-        await pool.request().query(`DELETE FROM Cart WHERE ProductID = ${productId}`);
-        await pool.request().query(`DELETE FROM Favorites WHERE ProductID = ${productId}`);
 
-        // NOT: Resim dosyasını SİLMİYORUZ. Çünkü ürün sadece pasife alındı, geri açılırsa resmi lazım olacak.
-
-        res.json({ message: 'Ürün pasife alındı (Arşivlendi).' });
-    } catch (err) {
-        console.error("Silme Hatası:", err);
-        res.status(500).json({ message: "İşlem başarısız: " + err.message });
-    }
-});
 
 // ! Siparişler Sayfası
 
@@ -916,71 +520,11 @@ app.delete('/api/seller/delete-product/:productId', async (req, res) => {
 
 // 29. SATICININ SİPARİŞLERİNİ GETİR (STOK BİLGİSİ EKLENDİ)
 // 29. SATICININ SİPARİŞLERİNİ GETİR (DÜZELTİLDİ)
-app.get('/api/seller/orders/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        
-        const query = `
-            SELECT 
-                O.OrderID, O.OrderDate, O.TotalAmount,
-                OD.ItemStatus AS Status,
-                OD.DetailID, OD.Quantity, OD.Size, OD.UnitPrice,
-                P.ProductID, P.ProductName, P.ImageURL, P.Stock, 
-                U.FullName, U.Address, U.PhoneNumber
-            FROM OrderDetails OD
-            INNER JOIN Orders O ON OD.OrderID = O.OrderID
-            INNER JOIN Products P ON OD.ProductID = P.ProductID
-            INNER JOIN Users U ON O.UserID = U.UserID
-            WHERE P.SellerID = ${sellerId}
-            ORDER BY O.OrderDate DESC
-        `;
-        
-        const result = await pool.request().query(query);
-        res.json(result.recordset);
-    } catch (err) {
-        console.error("Sipariş Çekme Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
+
 
 // 30. SİPARİŞ DURUMUNU GÜNCELLE (Ürün Bazlı Bağımsız Yönetim)
 // 30. SİPARİŞ DURUMUNU VE KAZANCI GÜNCELLE (PARA ARTIŞI EKLENDİ)
-app.put('/api/seller/orders/update-status', async (req, res) => {
-    const { orderId, newStatus, productId, quantity } = req.body; 
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        
-        // 1. Ürünün durumunu güncelle (Detay Tablosu)
-        await pool.request().query(`
-            UPDATE OrderDetails 
-            SET ItemStatus = '${newStatus}' 
-            WHERE OrderID = ${orderId} AND ProductID = ${productId}
-        `);
 
-        // 3. EĞER "TESLİM EDİLDİ" İSE: Satıcının Parasını Artır
-        if (newStatus === 'Teslim Edildi') {
-            // Önce bu ürünün fiyatını buluyoruz
-            const priceQuery = await pool.request().query(`SELECT Price FROM Products WHERE ProductID = ${productId}`);
-            const unitPrice = priceQuery.recordset[0].Price;
-            const totalGains = unitPrice * quantity;
-
-            // Satıcının WalletBalance ve TotalEarnings sütunlarını güncelle
-            // numaralı görseldeki Sellers tablosu sütun isimlerine göre:
-            await pool.request().query(`
-                UPDATE Sellers 
-                SET WalletBalance = WalletBalance + ${totalGains},
-                    TotalEarnings = TotalEarnings + ${totalGains}
-                WHERE SellerID = (SELECT SellerID FROM Products WHERE ProductID = ${productId})
-            `);
-        }
-        
-        res.json({ success: true, message: 'Durum ve kazanç başarıyla güncellendi.' });
-    } catch (err) {
-        console.error("Güncelleme Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
 
 // 30-B) SATICI ÜRÜN BAZLI İPTAL (Teslim edilene kadar; kargoya verildiyse stok geri eklenmez)
 app.put('/api/seller/orders/cancel-item', async (req, res) => {
@@ -1046,7 +590,7 @@ app.put('/api/seller/orders/cancel-item', async (req, res) => {
 
 // 32. SATICININ ÜRÜNLERİNE GELEN SORULARI GETİR
 app.get('/api/seller/questions/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     try {
         const pool = await sql.connect(dbAyarlari);
         
@@ -1072,25 +616,7 @@ app.get('/api/seller/questions/:sellerId', async (req, res) => {
 });
 
 // 33. SORUYA CEVAP VER
-app.put('/api/seller/questions/answer', async (req, res) => {
-    const { questionId, answer } = req.body;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        
-        // Cevabı veritabanına kaydet
-        // Not: Questions tablosunda Answer sütunu zaten var.
-        await pool.request().query(`
-            UPDATE Questions 
-            SET Answer = '${answer}'
-            WHERE QuestionID = ${questionId}
-        `);
-        
-        res.json({ success: true, message: 'Cevap kaydedildi.' });
-    } catch (err) {
-        console.error("Cevaplama Hatası:", err);
-        res.status(500).send(err.message);
-    }
-});
+
 
 // ! Ürün Değerlendirmeleri
 
@@ -1099,7 +625,7 @@ app.put('/api/seller/questions/answer', async (req, res) => {
 // 34. SATICININ ÜRÜNLERİNE GELEN YILDIZLI YORUMLARI GETİR
 // 34. SATICININ ÜRÜNLERİNE GELEN YILDIZLI YORUMLARI GETİR
 app.get('/api/seller/product-reviews/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     try {
         const pool = await sql.connect(dbAyarlari);
         
@@ -1256,7 +782,7 @@ async function getSellerAnalyticsData({ sellerId, days = 30 }) {
 }
 
 app.get('/api/seller/analytics/:sellerId', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     const days = req.query.days;
     try {
         const data = await getSellerAnalyticsData({ sellerId, days });
@@ -1268,7 +794,7 @@ app.get('/api/seller/analytics/:sellerId', async (req, res) => {
 });
 
 app.post('/api/seller/analytics/:sellerId/insights', async (req, res) => {
-    const sellerId = req.params.sellerId;
+    const sellerId = parseInt(req.params.sellerId, 10) || 0;
     const days = req.query.days || req.body?.days || 30;
     try {
         const raw = await getSellerAnalyticsData({ sellerId, days });
@@ -1564,41 +1090,18 @@ DusukStok: ${JSON.stringify(low)}
 app.get('/api/seller/profile/:sellerId', async (req, res) => {
     try {
         const pool = await sql.connect(dbAyarlari);
-        const result = await pool.request().query(`SELECT * FROM Sellers WHERE SellerID = ${req.params.sellerId}`);
-        res.json(result.recordset[0]);
+        const result = await pool.request()
+            .input('id', sql.Int, parseInt(req.params.sellerId, 10) || 0)
+            .query('SELECT * FROM Sellers WHERE SellerID = @id');
+        res.json(stripSecrets(result.recordset[0]));
     } catch (err) { res.status(500).send(err.message); }
 });
 
 // 36. PROFİL BİLGİLERİNİ GÜNCELLE
-app.put('/api/seller/profile/update', async (req, res) => {
-    const { sellerId, storeName, phone, address, city, taxNumber } = req.body;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        await pool.request().query(`
-            UPDATE Sellers SET 
-                StoreName = '${storeName}', PhoneNumber = '${phone}', 
-                Address = '${address}', City = '${city}', TaxNumber = '${taxNumber}'
-            WHERE SellerID = ${sellerId}
-        `);
-        res.json({ success: true });
-    } catch (err) { res.status(500).send(err.message); }
-});
+
 
 // 37. ŞİFRE DEĞİŞTİR
-app.put('/api/seller/profile/change-password', async (req, res) => {
-    const { sellerId, currentPassword, newPassword } = req.body;
-    try {
-        const pool = await sql.connect(dbAyarlari);
-        const check = await pool.request().query(`SELECT PasswordHash FROM Sellers WHERE SellerID = ${sellerId}`);
-        
-        if (check.recordset[0].PasswordHash !== currentPassword) {
-            return res.status(400).json({ message: "Mevcut şifreniz hatalı!" });
-        }
-        
-        await pool.request().query(`UPDATE Sellers SET PasswordHash = '${newPassword}' WHERE SellerID = ${sellerId}`);
-        res.json({ success: true });
-    } catch (err) { res.status(500).send(err.message); }
-});
+
 
 // ! AI CHATBOT (DB-ROUTER + RAG) - Türkçe sorgu → deterministik SQL → kısa Türkçe cevap
 // Not: DB değerleri İngilizce; biz Türkçe kelimeleri map edip SQL'de kullanıyoruz.
@@ -1922,8 +1425,31 @@ function extractFiltersFromMessage(msgNorm) {
     return filters;
 }
 
+// Sipariş / sepet / favori / satıcı sorularına veritabanından düz cevap
+function hazirCevap(intent, dbData) {
+    if (!Array.isArray(dbData) || !['orders_mine', 'cart_mine', 'favorites_mine', 'sellers_info'].includes(intent)) return null;
+    if (intent === 'orders_mine') {
+        if (!dbData.length) return 'Henüz bir siparişin yok. Beğendiğin ürünleri sepete ekleyip sipariş verebilirsin.';
+        const satir = dbData.map((o) => `• #${o.OrderID} – ${o.ProductName} (${o.Quantity} adet) – ${o.ItemStatus || 'Hazırlanıyor'}`);
+        return `Son siparişlerin:\n${satir.join('\n')}\n\nAyrıntılar için Hesabım > Siparişlerim sayfasına bakabilirsin.`;
+    }
+    if (intent === 'cart_mine') {
+        if (!dbData.length) return 'Sepetin şu an boş.';
+        const toplam = dbData.reduce((t, i) => t + Number(i.Price) * i.Quantity, 0);
+        return `Sepetinde ${dbData.length} ürün var:\n${dbData.map((i) => `• ${i.ProductName} × ${i.Quantity} – ${formatMoneyTRY(i.Price)}`).join('\n')}\n\nAra toplam: ${formatMoneyTRY(toplam)}`;
+    }
+    if (intent === 'favorites_mine') {
+        if (!dbData.length) return 'Favori listen boş. Beğendiğin ürünlerdeki kalp simgesine basarak ekleyebilirsin.';
+        return `Favorilerin:\n${dbData.map((p) => `• ${p.ProductName} – ${formatMoneyTRY(p.Price)}`).join('\n')}`;
+    }
+    if (!dbData.length) return 'Şu an listelenecek mağaza bulunamadı.';
+    return `En yüksek puanlı mağazalarımız:\n${dbData.slice(0, 5).map((s) => `• ${s.StoreName} – puan ${Number(s.Rating || 0).toFixed(1)}`).join('\n')}`;
+}
+
 app.post('/api/ai/chat', async (req, res) => {
-    const { message, userId } = req.body;
+    const { message } = req.body;
+    // Kimlik istekten değil oturum çerezinden alınır (başkasının siparişi/sepeti sorgulanamasın)
+    const userId = req.auth?.user?.id || null;
     const msgNorm = normalizeTr(message);
     const chatKey = getChatKey(req, userId);
 
@@ -1931,9 +1457,9 @@ app.post('/api/ai/chat', async (req, res) => {
         // 🔴 GREETING ÖNCE KONTROL ET (En başta, hiçbir şey çalışmadan)
         if (isGreetingMessage(msgNorm)) {
             const variants = [
-                "Merhaba! 😊 Ürün bulma, kombin önerisi, sipariş takibi konularında yardımcı olabilirim. Ne arıyorsun?",
-                "Selam! 👋 Bugün sana nasıl yardımcı olabilirim?",
-                "Merhaba! ✨ Kombin mi, uygun fiyatlı ürün mü, yoksa sipariş takibi mi?"
+                "Merhaba! Ürün bulma, kombin önerisi ve sipariş takibi konularında yardımcı olabilirim. Ne arıyorsun?",
+                "Selam! Bugün sana nasıl yardımcı olabilirim?",
+                "Merhaba! Kombin mi, uygun fiyatlı ürün mü, yoksa sipariş takibi mi?"
             ];
             const reply = variants[Math.floor(Math.random() * variants.length)];
             pushChatTurn(chatKey, 'user', message);
@@ -1947,12 +1473,27 @@ app.post('/api/ai/chat', async (req, res) => {
         // 1) KATMAN 1: Intent Router (Rule-Based)
         const { intent } = detectIntentRuleBased(msgNorm);
 
+        // RAG: ürün arama ve stil/kombin soruları Python yapay zeka servisine gider.
+        // Sipariş, sepet, favori gibi kişisel sorular burada (oturum kontrollü SQL ile) kalır.
+        if ((intent === 'products_search' || intent === 'style_advice') && await rag.hazirMi()) {
+            const gecmis = (CHAT_MEMORY.get(chatKey) || []).map((t) => ({ role: t.role, text: t.text }));
+            try {
+                const metin = await rag.sohbet({ mesaj: message, gecmis, res });
+                pushChatTurn(chatKey, 'user', message);
+                if (metin) pushChatTurn(chatKey, 'assistant', metin);
+                return;
+            } catch (e) {
+                if (res.headersSent) { try { res.end(); } catch { /* bağlantı kapanmış */ } return; }
+                console.warn('⚠️  RAG servisine ulaşılamadı, klasik bota dönülüyor:', e.message);
+            }
+        }
+
         // 2) KATMAN 2: DB Query (Intent-Based)
         const filters = extractFiltersFromMessage(msgNorm);
         let dbData = null;
         let needsLLM = false;
         if (intent === 'system_info') {
-            const reply = "Bu site bir moda e-ticaret platformudur. Ürün arama, kombin önerisi, fiyat analizi, sepet/sipariş takibi yapabilirsin. Ayrıca AI asistanım stil danışmanlığı da yapar!";
+            const reply = "Bu site bir moda e-ticaret platformudur. Ürün arama, kombin önerisi, fiyat analizi, sepet/sipariş takibi yapabilirsin. Bütçene ve tarzına göre ürün ve kombin de önerebilirim.";
             pushChatTurn(chatKey, 'user', message);
             pushChatTurn(chatKey, 'assistant', reply);
             return res.json({ reply });
@@ -2019,9 +1560,16 @@ app.post('/api/ai/chat', async (req, res) => {
             needsLLM = true;
         }
 
-        // 3) KATMAN 3: LLM Writer (Minimal)
+        // 3) KATMAN 3: Kişisel sorular dil modeli olmadan, doğrudan veritabanındaki bilgiyle cevaplanır
+        //    (Ollama kapalı olsa bile çalışır, cevap uydurulamaz)
         let reply = "";
-        
+        const kisisel = hazirCevap(intent, dbData);
+        if (kisisel) {
+            pushChatTurn(chatKey, 'user', message);
+            pushChatTurn(chatKey, 'assistant', kisisel);
+            return res.json({ reply: kisisel });
+        }
+
         if (needsLLM) {
             const isDBMode = dbData !== null && Array.isArray(dbData);
             
@@ -2029,7 +1577,7 @@ app.post('/api/ai/chat', async (req, res) => {
                 reply = "Aradığın kriterlerde ürün bulamadım. Filtreleri genişletir misin? (örn: farklı renk veya bütçe)";
             } else if (isDBMode) {
                 // DB MODU: Kısa, özet
-                const writerSystem = `Sen StyleAI'sın. DB'den gelen veriyi kısa ve özlü sun.
+                const writerSystem = `Sen E-GİYİM stil asistanısın. DB'den gelen veriyi kısa ve özlü sun.
 KURALLAR:
 - SADECE DB_VERI'deki ürünleri kullan. ASLA uydurma.
 - 1 cümle özet + 3-5 madde (ürün adı, marka, fiyat).
@@ -2041,10 +1589,10 @@ KURALLAR:
                     systemPrompt: writerSystem, 
                     userPrompt: writerUser, 
                     options: { temperature: 0.25, num_predict: 150, top_p: 0.9, repeat_penalty: 1.1 } 
-                });
+                }).catch(() => ""); // Ollama kapalıysa aşağıdaki liste cevabı kullanılır
             } else {
                 // STİL MODU: Moda danışmanlığı
-                const writerSystem = `Sen StyleAI moda danışmanısın. Renk uyumu, kombin, sezon bilginle gerçekçi öneri yap.
+                const writerSystem = `Sen E-GİYİM'in moda danışmanısın. Renk uyumu, kombin, sezon bilginle gerçekçi öneri yap.
 KURALLAR:
 - Türkçe yaz, gereksiz kelime uydurma.
 - Erkek için: mont/kazak/pantolon/gömlek. Kadın için: elbise/bluz/etek/pantolon.
@@ -2057,7 +1605,7 @@ KURALLAR:
                     systemPrompt: writerSystem, 
                     userPrompt: writerUser, 
                     options: { temperature: 0.3, num_predict: 180, top_p: 0.9, repeat_penalty: 1.15 } 
-                });
+                }).catch(() => "Şu an kombin önerisi hazırlayamıyorum. Ürün aramak için örneğin \"500 TL altı erkek gömlek\" yazabilirsin.");
             }
             
             // 4) KATMAN 4: Validator (Sadece çok kötü hallerde)
@@ -2068,7 +1616,7 @@ KURALLAR:
         }
 
         if (!reply || reply.length < 3) {
-            reply = "Üzgünüm, şu an cevap üretirkenbir sorun yaşadım. Tekrar dener misin?";
+            reply = "Üzgünüm, şu an cevap üretirken bir sorun yaşadım. Tekrar dener misin?";
         }
 
         pushChatTurn(chatKey, 'user', message);
@@ -2080,6 +1628,26 @@ KURALLAR:
         res.status(500).json({ reply: "Üzgünüm, şu an teknik bir sorun yaşıyorum. Lütfen tekrar dener misin?" });
     }
 });
-app.listen(3000, () => {
-    console.log("🚀 Sunucu Çalışıyor: http://localhost:3000");
+// Derlenmiş site (npm run build → frontend/dist): varsa backend siteyi de sunar → tek adres http://localhost:3000
+const SITE_KLASORU = process.env.SITE_KLASORU || path.join(__dirname, '..', 'frontend', 'dist');
+if (fs.existsSync(path.join(SITE_KLASORU, 'index.html'))) {
+    const PUBLIC_KLASORU = path.join(__dirname, '..', 'frontend', 'public');
+    app.use(express.static(SITE_KLASORU, { index: false, maxAge: '1h' }));
+    if (fs.existsSync(PUBLIC_KLASORU)) app.use(express.static(PUBLIC_KLASORU, { index: false }));
+    // Sayfa adresleri (ör. /product/12) React'e bırakılır; /api ve dosya istekleri hariç
+    app.get(/^\/(?!api\/|uploads\/|clean_dataset\/).*/, (req, res, next) => {
+        if (path.extname(req.path)) return next();
+        res.sendFile(path.join(SITE_KLASORU, 'index.html'));
+    });
+    console.log('🌐 Derlenmiş site de bu adresten sunuluyor: ' + SITE_KLASORU);
+}
+
+const PORT = Number(process.env.PORT || 3000);
+app.listen(PORT, (err) => {
+    if (err) {
+        console.error("❌ SUNUCU BAŞLATILAMADI:", err.code, err.message);
+        if (err.code === 'EADDRINUSE') console.error(`➡ ${PORT} portunu başka bir program kullanıyor.`);
+        process.exit(1);
+    }
+    console.log(`🚀 Sunucu Çalışıyor: http://localhost:${PORT}`);
 });

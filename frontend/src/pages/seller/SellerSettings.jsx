@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import './SellerProducts.css'; 
 import './SellerDashboard.css'; // 🚀 BURASI DÜZELTİLDİ: ../ yerine ./ yapıldı
 import SellerSidebar from './components/SellerSidebar'; 
+import { API_URL } from '../../config';
 
 const SellerSettings = () => {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ const SellerSettings = () => {
 
     const fetchProfile = async () => {
       try {
-        const res = await fetch(`http://localhost:3000/api/seller/profile/${sellerId}?t=${Date.now()}`);
+        const res = await fetch(`${API_URL}/api/seller/profile/${sellerId}?t=${Date.now()}`);
         const data = await res.json();
         
         setFormData({
@@ -66,7 +67,7 @@ const SellerSettings = () => {
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:3000/api/seller/profile/update', {
+      const res = await fetch(`${API_URL}/api/seller/profile/update`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sellerId, ...formData })
@@ -89,7 +90,7 @@ const SellerSettings = () => {
     }
 
     try {
-      const res = await fetch('http://localhost:3000/api/seller/profile/change-password', {
+      const res = await fetch(`${API_URL}/api/seller/profile/change-password`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sellerId, ...passwordData })
@@ -123,7 +124,7 @@ const SellerSettings = () => {
             
             {/* SOL TARAF: GENEL BİLGİLER */}
             <div style={{backgroundColor:'white', padding:'25px', borderRadius:'10px', boxShadow:'0 2px 10px rgba(0,0,0,0.05)'}}>
-              <h3 style={{marginBottom:'20px', color:'#2c3e50', borderBottom:'1px solid #eee', paddingBottom:'10px'}}>Mağaza Bilgileri</h3>
+              <h3 style={{marginBottom:'20px', color:'#1e231c', borderBottom:'1px solid #e1d8c8', paddingBottom:'10px'}}>Mağaza Bilgileri</h3>
               <form onSubmit={handleUpdateProfile}>
                 <div style={inputBoxStyle}>
                   <label>Mağaza Adı</label>
@@ -131,7 +132,7 @@ const SellerSettings = () => {
                 </div>
                 <div style={inputBoxStyle}>
                   <label>E-Posta (Değiştirilemez)</label>
-                  <input style={{...inputStyle, backgroundColor:'#f9f9f9'}} type="text" value={formData.email} disabled />
+                  <input style={{...inputStyle, backgroundColor:'#fbf8f2'}} type="text" value={formData.email} disabled />
                 </div>
                 <div style={inputBoxStyle}>
                   <label>Telefon</label>
@@ -155,7 +156,7 @@ const SellerSettings = () => {
 
             {/* SAĞ TARAF: ŞİFRE DEĞİŞTİRME */}
             <div style={{backgroundColor:'white', padding:'25px', borderRadius:'10px', boxShadow:'0 2px 10px rgba(0,0,0,0.05)'}}>
-              <h3 style={{marginBottom:'20px', color:'#2c3e50', borderBottom:'1px solid #eee', paddingBottom:'10px'}}>Şifre Değiştir</h3>
+              <h3 style={{marginBottom:'20px', color:'#1e231c', borderBottom:'1px solid #e1d8c8', paddingBottom:'10px'}}>Şifre Değiştir</h3>
               <form onSubmit={handleChangePassword}>
                 <div style={inputBoxStyle}>
                   <label>Mevcut Şifre</label>
@@ -169,7 +170,7 @@ const SellerSettings = () => {
                   <label>Yeni Şifre (Tekrar)</label>
                   <input style={inputStyle} type="password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({...passwordData, confirmPassword: e.target.value})} required />
                 </div>
-                <button type="submit" style={{...btnStyle, backgroundColor:'#34495e'}}>Şifreyi Güncelle</button>
+                <button type="submit" style={{...btnStyle, backgroundColor:'#2f3b2c'}}>Şifreyi Güncelle</button>
               </form>
             </div>
 
@@ -182,7 +183,7 @@ const SellerSettings = () => {
 
 // CSS Nesneleri (Kaymaları önlemek için sabitlendi)
 const inputBoxStyle = { display:'flex', flexDirection:'column', gap:'5px', marginBottom:'15px' };
-const inputStyle = { padding: '10px', borderRadius: '5px', border: '1px solid #ddd', outline: 'none' };
-const btnStyle = { width:'100%', padding:'12px', backgroundColor:'#3498db', color:'white', border:'none', borderRadius:'6px', cursor:'pointer', fontWeight:'bold' };
+const inputStyle = { padding: '10px', borderRadius: '5px', border: '1px solid #d8cfbf', outline: 'none' };
+const btnStyle = { width:'100%', padding:'12px', backgroundColor:'#2f3b2c', color:'white', border:'none', borderRadius:'6px', cursor:'pointer', fontWeight:'bold' };
 
 export default SellerSettings;

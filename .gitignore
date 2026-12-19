@@ -1,11 +1,38 @@
-# Veri setini engelle
-# Kütüphaneler
-node_modules/
-
-# Veri Setleri (Frontend içindeki her iki konum)
-frontend/myntradataset/
-frontend/public/clean_dataset/
-
-# Diğer gereksizler
-dist/
+# ---------------- Gizli bilgiler (ASLA GitHub'a gitmez) ----------------
 .env
+.env.*
+!.env.example
+Backend/.session-secret
+*.pem
+*.key
+
+# ---------------- Paketler ve derleme çıktıları ----------------
+node_modules/
+dist/
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---------------- Büyük veri (Kaggle'dan indirilir) ----------------
+frontend/public/clean_dataset/
+frontend/myntradataset/
+*.zip
+
+# ---------------- Kullanıcıların yüklediği dosyalar ----------------
+Backend/uploads/*
+!Backend/uploads/.gitkeep
+
+# ---------------- Yapay zeka servisinin ürettiği veriler ----------------
+ai-service/data/
+ai-service/hf-cache/
+
+# ---------------- Loglar ve sistem dosyaları ----------------
+*.log
+log_*.txt
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

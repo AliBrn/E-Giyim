@@ -1,189 +1,174 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import './SellerProducts.css'; 
-import '../seller/SellerDashboard.css';
-import SellerSidebar from './components/SellerSidebar'; 
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import SellerSidebar from './components/SellerSidebar';
+import { API_URL } from '../../config';
+import { getSession } from '../../session';
+import { BOS_RESIM, fiyat, sayi, kucukResim, resimHatasi } from '../../utils/katalog';
+import './SellerDashboard.css';
+import './SellerHome.css';
+import './SellerPages.css';
 
-const SellerOrders = () => {
-  const navigate = useNavigate();
-  const sellerString = sessionStorage.getItem("seller");
-  const seller = sellerString ? JSON.parse(sellerString) : null;
-  
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+const SEKMELER = [
+  ['hepsi', 'Tümü'],
+  ['hazir', 'Hazırlanacak'],
+  ['kargo', 'Kargoda'],
+  ['teslim', 'Teslim edildi'],
+  ['iptal', 'İptal'],
+];
+const grup = (s) => {
+  const x = String(s || '').toLowerCase();
+  if (x.includes('iptal')) return 'iptal';
+  if (x.includes('teslim')) return 'teslim';
+  if (x.includes('kargo')) return 'kargo';
+  return 'hazir';
+};
+const durumSinifi = { hazir: 'is-prep', kargo: 'is-ship', teslim: 'is-done', iptal: 'is-cancel' };
+const zaman = (d) => new Date(d).toLocaleString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-  // 1. KISIM: Verileri Çekme (Düzeltildi ve Akıcı Hale Getirildi)
-  useEffect(() => {
-    if (!seller) { navigate('/seller/login'); return; }
+export default function SellerOrders() {
+  const seller = getSession('seller');
+  const [rows, setRows] = useState([]);
+  const [state, setState] = useState('loading');
+  const [sekme, setSekme] = useState('hazir');
+  const [ara, setAra] = useState('');
+  const [busy, setBusy] = useState(null);
+  const [toast, setToast] = useState(null);
 
-    const fetchOrders = () => {
-      // t=${Date.now()} ekleyerek listenin eskiye dönmesini engelledik
-      fetch(`http://localhost:3000/api/seller/orders/${seller.SellerID}?t=${Date.now()}`)
-        .then(res => res.json())
-        .then(data => {
-          setOrders(data);
-          setLoading(false);
-        })
-        .catch(err => {
-          console.error(err);
-          setLoading(false);
-        });
-    };
+  const notify = (text, type = 'ok') => { setToast({ text, type }); setTimeout(() => setToast(null), 2800); };
 
-    fetchOrders();
-  }, [seller?.SellerID, navigate]);
-
-  // DURUM GÜNCELLEME (Senin mantığın üzerine eklendi)
-  const handleStatusUpdate = async (orderId, newStatus, productId, quantity) => {
-    const onay = window.confirm(`Siparişi "${newStatus}" olarak güncellemek istiyor musunuz?`);
-    if (!onay) return;
-
+  const load = useCallback(async () => {
     try {
-      const response = await fetch('http://localhost:3000/api/seller/orders/update-status', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, newStatus, productId, quantity })
+      const r = await fetch(`${API_URL}/api/seller/orders/${seller.SellerID}`);
+      if (!r.ok) throw new Error();
+      setRows(await r.json());
+      setState('ready');
+    } catch { setState('error'); }
+  }, [seller?.SellerID]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { document.title = 'Siparişler · Satıcı Paneli'; load(); }, [load]);
+
+  // Satırları siparişe göre grupla
+  const siparisler = useMemo(() => {
+    const m = new Map();
+    rows.forEach((r) => {
+      if (!m.has(r.OrderID)) m.set(r.OrderID, { ...r, items: [] });
+      m.get(r.OrderID).items.push(r);
+    });
+    return [...m.values()];
+  }, [rows]);
+
+  const sayac = useMemo(() => {
+    const c = { hepsi: siparisler.length, hazir: 0, kargo: 0, teslim: 0, iptal: 0 };
+    siparisler.forEach((o) => { new Set(o.items.map((i) => grup(i.Status))).forEach((g) => { c[g]++; }); });
+    return c;
+  }, [siparisler]);
+
+  const liste = siparisler.filter((o) => {
+    if (sekme !== 'hepsi' && !o.items.some((i) => grup(i.Status) === sekme)) return false;
+    const q = ara.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return true;
+    return String(o.OrderID).includes(q.replace('#', '')) || String(o.FullName || '').toLocaleLowerCase('tr-TR').includes(q)
+      || o.items.some((i) => String(i.ProductName).toLocaleLowerCase('tr-TR').includes(q));
+  });
+
+  const durumGuncelle = async (it, newStatus) => {
+    setBusy(`${it.OrderID}-${it.ProductID}`);
+    try {
+      const r = await fetch(`${API_URL}/api/seller/orders/update-status`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: it.OrderID, productId: it.ProductID, newStatus, quantity: it.Quantity }),
       });
-      
-      if (response.ok) {
-        setOrders(prev => prev.map(order => {
-            if (order.OrderID === orderId) {
-                // Stok sipariş anında düşüyor (rezervasyon). Kargoya verildi aşamasında tekrar düşmüyoruz.
-                return { ...order, Status: newStatus };
-            }
-            return order;
-        }));
-      }
-    } catch (err) {
-      alert("Güncelleme başarısız.");
-    }
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success) {
+        setRows((list) => list.map((x) => (x.OrderID === it.OrderID && x.ProductID === it.ProductID ? { ...x, Status: newStatus } : x)));
+        notify(newStatus === 'Teslim Edildi' && d.earned ? `Teslim edildi · ${fiyat(d.earned)} cüzdanına eklendi` : `Durum: ${newStatus}`);
+      } else notify(d.message || 'Durum güncellenemedi.', 'err');
+    } catch { notify('Durum güncellenemedi.', 'err'); }
+    setBusy(null);
   };
 
-  const handleCancelBySeller = async (orderId, productId) => {
-    const onay = window.confirm("Bu ürün siparişini iptal etmek istiyor musunuz? (Teslim edilmediyse iptal olur)");
-    if (!onay) return;
+  const iptal = async (it) => {
+    if (!window.confirm(`“${it.ProductName}” kalemini iptal etmek istiyor musun? Stok geri eklenecek.`)) return;
+    setBusy(`${it.OrderID}-${it.ProductID}`);
     try {
-      const response = await fetch('http://localhost:3000/api/seller/orders/cancel-item', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sellerId: seller?.SellerID, orderId, productId })
+      const r = await fetch(`${API_URL}/api/seller/orders/cancel-item`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sellerId: seller.SellerID, orderId: it.OrderID, productId: it.ProductID }),
       });
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        alert(data?.message || "İptal başarısız.");
-        return;
-      }
-      // En garantisi: listeyi tazele
-      fetch(`http://localhost:3000/api/seller/orders/${seller.SellerID}?t=${Date.now()}`)
-        .then(res => res.json())
-        .then(setOrders);
-    } catch (err) {
-      alert("İptal başarısız.");
-    }
-  };
-
-  const formatMoney = (amount) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(amount);
-  const formatDate = (dateString) => new Date(dateString).toLocaleDateString('tr-TR') + ' ' + new Date(dateString).toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'});
-
-  const getStatusColor = (status) => {
-      if(status === 'Teslim Edildi') return '#2ecc71'; 
-      if(status === 'Kargoya Verildi') return '#3498db'; 
-      if((status || '').toLowerCase().includes('iptal')) return '#e74c3c';
-      return '#f39c12'; 
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success) { notify('Kalem iptal edildi'); load(); }
+      else notify(d.message || 'İptal edilemedi.', 'err');
+    } catch { notify('İptal edilemedi.', 'err'); }
+    setBusy(null);
   };
 
   return (
     <div className="dashboard-container">
       <SellerSidebar activePage="orders" />
+      <main className="main-content sd spx">
+        {toast && <div className={`spx-toast spx-toast--${toast.type}`} role="status">{toast.text}</div>}
 
-      <div className="main-content">
-        <div className="products-header">
-          <h2>🚚 Gelen Siparişler</h2>
+        <div className="sd-head">
+          <div>
+            <p className="sd-date">Mağaza</p>
+            <h1>Siparişler</h1>
+          </div>
+          <input className="spx-search" value={ara} onChange={(e) => setAra(e.target.value)} placeholder="Sipariş no, müşteri veya ürün ara" aria-label="Siparişlerde ara" />
         </div>
 
-        {loading ? <p style={{textAlign:'center', padding:'20px'}}>Yükleniyor...</p> : (
-          <div style={{overflowX: 'auto', width: '100%'}}>
-            <table style={{width: '100%', borderCollapse: 'collapse', backgroundColor: 'white', borderRadius: '10px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', tableLayout: 'fixed'}}>
-              <thead>
-                <tr style={{backgroundColor: '#f8f9fa', color: '#555', textAlign: 'left'}}>
-                  <th style={{padding: '15px', width: '80px'}}>No</th>
-                  <th style={{padding: '15px', width: '120px'}}>Tarih</th>
-                  <th style={{padding: '15px', width: '180px'}}>Müşteri</th>
-                  <th style={{padding: '15px', width: '250px'}}>Ürün Bilgisi</th>
-                  <th style={{padding: '15px', width: '120px'}}>Adet/Tutar</th>
-                  <th style={{padding: '15px', width: '130px'}}>Durum</th>
-                  <th style={{padding: '15px', width: '120px'}}>İşlem</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length > 0 ? orders.map((order, index) => (
-                  <tr key={index} style={{borderBottom: '1px solid #eee'}}>
-                    <td style={{padding: '15px', fontWeight: 'bold'}}>#{order.OrderID}</td>
-                    <td style={{padding: '15px', fontSize: '12px'}}>{formatDate(order.OrderDate)}</td>
-                    <td style={{padding: '15px'}}>
-                        <div style={{fontWeight:'600'}}>{order.FullName}</div>
-                        <div style={{fontSize:'11px', color:'#999'}}>{order.Address}</div>
-                    </td>
-                    <td style={{padding: '15px'}}>
-                        <div style={{display:'flex', alignItems:'center', gap:'10px'}}>
-                            <img src={order.ImageURL} alt="Ürün" style={{width:'50px', height:'60px', objectFit:'cover', borderRadius:'4px'}} />
-                            <div>
-                                <div style={{fontWeight:'bold', fontSize:'13px'}}>{order.ProductName}</div>
-                                <div style={{fontSize:'11px', color:'#555'}}>Stok: <b>{order.Stock}</b></div>
-                            </div>
-                        </div>
-                    </td>
-                    <td style={{padding: '15px'}}>
-                        <div style={{fontSize:'13px'}}>{order.Quantity} Adet</div>
-                        <div style={{fontWeight:'bold', color:'#27ae60'}}>{formatMoney(order.UnitPrice * order.Quantity)}</div>
-                    </td>
-                    <td style={{padding: '15px'}}>
-                        <span style={{
-                            padding: '4px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold',
-                            backgroundColor: getStatusColor(order.Status) + '20', color: getStatusColor(order.Status)
-                        }}>
-                            {order.Status}
-                        </span>
-                    </td>
-                    <td style={{padding: '15px'}}>
-                        {order.Status === 'Hazırlanıyor' && (
-                            <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
-                              <button onClick={() => handleStatusUpdate(order.OrderID, 'Kargoya Verildi', order.ProductID, order.Quantity)}
-                                style={{padding:'7px 10px', backgroundColor:'#3498db', color:'white', border:'none', borderRadius:'4px', cursor:'pointer', fontSize:'11px'}}>
-                                📦 Kargola
-                              </button>
-                              <button onClick={() => handleCancelBySeller(order.OrderID, order.ProductID)}
-                                style={{padding:'7px 10px', backgroundColor:'#e74c3c', color:'white', border:'none', borderRadius:'4px', cursor:'pointer', fontSize:'11px'}}>
-                                ✖ İptal Et
-                              </button>
-                            </div>
-                        )}
-                        {order.Status === 'Kargoya Verildi' && (
-                            <div style={{display:'flex', gap:'8px', flexWrap:'wrap'}}>
-                              <button onClick={() => handleStatusUpdate(order.OrderID, 'Teslim Edildi', order.ProductID, order.Quantity)}
-                                  style={{padding:'7px 10px', backgroundColor:'#2ecc71', color:'white', border:'none', borderRadius:'4px', cursor:'pointer', fontSize:'11px'}}>
-                                  ✅ Teslim Et
-                              </button>
-                              <button onClick={() => handleCancelBySeller(order.OrderID, order.ProductID)}
-                                style={{padding:'7px 10px', backgroundColor:'#e74c3c', color:'white', border:'none', borderRadius:'4px', cursor:'pointer', fontSize:'11px'}}>
-                                ✖ İptal Et
-                              </button>
-                            </div>
-                        )}
-                        {(order.Status || '').toLowerCase().includes('iptal') && <div style={{color:'#e74c3c', fontSize:'11px', fontWeight:'bold'}}>✖ İptal</div>}
-                        {order.Status === 'Teslim Edildi' && <div style={{color:'#95a5a6', fontSize:'11px'}}>✔ Bitti</div>}
-                    </td>
-                  </tr>
-                )) : (
-                    <tr><td colSpan="7" style={{padding:'40px', textAlign:'center', color:'#999'}}>Sipariş yok.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="spx-tabs" role="tablist">
+          {SEKMELER.map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={sekme === k} className={sekme === k ? 'is-on' : ''} onClick={() => setSekme(k)}>
+              {l}<em>{sayi(sayac[k] || 0)}</em>
+            </button>
+          ))}
+        </div>
+
+        {state === 'loading' && <div className="sd-card sd-skel" />}
+        {state === 'error' && <div className="sd-card sd-empty"><h3>Siparişler yüklenemedi</h3><p>Sunucuya ulaşılamadı.</p><button type="button" className="sd-btn" onClick={load}>Tekrar dene</button></div>}
+        {state === 'ready' && liste.length === 0 && (
+          <div className="sd-card sd-empty"><h3>{sekme === 'hazir' ? 'Hazırlanacak sipariş yok' : 'Bu filtrede sipariş yok'}</h3><p>Yeni siparişler geldiğinde burada göreceksin.</p></div>
         )}
-      </div>
+
+        <div className="spx-orders">
+          {liste.map((o) => {
+            const toplam = o.items.reduce((t, i) => t + Number(i.UnitPrice) * i.Quantity, 0);
+            return (
+              <article key={o.OrderID} className="sd-card spx-order">
+                <div className="spx-order__head">
+                  <div><span>Sipariş</span><strong>#{o.OrderID}</strong></div>
+                  <div><span>Tarih</span><strong>{zaman(o.OrderDate)}</strong></div>
+                  <div><span>Müşteri</span><strong>{o.FullName}</strong></div>
+                  <div><span>Mağazana düşen</span><strong>{fiyat(toplam)}</strong></div>
+                </div>
+                <p className="spx-order__addr"><b>Teslimat:</b> {o.Address || 'Adres bilgisi yok'}{o.PhoneNumber ? ` · ${o.PhoneNumber}` : ''}</p>
+                <ul className="spx-order__items">
+                  {o.items.map((it) => {
+                    const g = grup(it.Status);
+                    const k = `${it.OrderID}-${it.ProductID}`;
+                    return (
+                      <li key={`${k}-${it.Size}`}>
+                        <img src={kucukResim(it.ImageURL)} alt="" onError={(e) => resimHatasi(e, it.ImageURL)} />
+                        <div className="spx-order__info">
+                          <strong>{it.ProductName}</strong>
+                          <small>Beden {it.Size} · {it.Quantity} adet × {fiyat(it.UnitPrice)} · Stok {it.Stock}</small>
+                        </div>
+                        <span className={`sd-status ${durumSinifi[g]}`}>{it.Status || 'Hazırlanıyor'}</span>
+                        <div className="spx-order__acts">
+                          {g === 'hazir' && <>
+                            <button type="button" className="sd-btn" disabled={busy === k} onClick={() => durumGuncelle(it, 'Kargoya Verildi')}>Kargoya ver</button>
+                            <button type="button" className="spx-ghost" disabled={busy === k} onClick={() => iptal(it)}>İptal et</button>
+                          </>}
+                          {g === 'kargo' && <button type="button" className="sd-btn" disabled={busy === k} onClick={() => durumGuncelle(it, 'Teslim Edildi')}>Teslim edildi</button>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </article>
+            );
+          })}
+        </div>
+      </main>
     </div>
   );
-};
-
-export default SellerOrders;
+}

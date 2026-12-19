@@ -4,6 +4,7 @@ import './SellerProducts.css';
 import '../seller/SellerDashboard.css';
 // 🔥 1. DÜZELTME: Dosya yolunu senin klasör yapına göre ayarladım
 import SellerSidebar from './components/SellerSidebar';
+import { API_URL } from '../../config';
 
 const SellerProducts = () => {
   const navigate = useNavigate();
@@ -59,7 +60,7 @@ const SellerProducts = () => {
     }
 
     // A) Ürünleri Çek
-    fetch(`http://localhost:3000/api/seller/products/${sellerId}`)
+    fetch(`${API_URL}/api/seller/products/${sellerId}`)
       .then(res => res.json())
       .then(data => {
         setProducts(data);
@@ -68,7 +69,7 @@ const SellerProducts = () => {
       .catch(err => console.error("Ürün hatası:", err));
 
     // B) Filtre Seçeneklerini Çek
-    fetch(`http://localhost:3000/api/seller/filter-options/${sellerId}`)
+    fetch(`${API_URL}/api/seller/filter-options/${sellerId}`)
       .then(res => res.json())
       .then(data => {
         setAvailableFilters(data);
@@ -115,7 +116,7 @@ const SellerProducts = () => {
     if (!window.confirm("Bu ürünü silmek istediğinize emin misiniz?")) return;
 
     try {
-        const response = await fetch(`http://localhost:3000/api/seller/delete-product/${productId}`, {
+        const response = await fetch(`${API_URL}/api/seller/delete-product/${productId}`, {
             method: 'DELETE'
         });
 
@@ -165,7 +166,7 @@ const SellerProducts = () => {
           {/* SOL FİLTRE PANELİ */}
           <div className="filter-sidebar">
             <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-                <h3 style={{marginTop:0, color:'#34495e'}}>Filtrele</h3>
+                <h3 style={{marginTop:0, color:'#2f3b2c'}}>Filtrele</h3>
                 <small style={{cursor:'pointer', color:'red'}} onClick={() => setSelectedFilters({brands:[], colors:[], genders:[], seasons:[], usages:[], categories:[]})}>Temizle</small>
             </div>
 

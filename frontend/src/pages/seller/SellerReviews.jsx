@@ -1,130 +1,95 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import './SellerProducts.css'; 
-import '../seller/SellerDashboard.css';
-// 🔥 DÜZELTİLEN SATIR: Dosya senin 'seller/components' klasöründe
-import SellerSidebar from './components/SellerSidebar'; 
+import { useEffect, useMemo, useState } from 'react';
+import SellerSidebar from './components/SellerSidebar';
+import { API_URL } from '../../config';
+import { getSession } from '../../session';
+import { BOS_RESIM, sayi, tarih, kucukResim, resimHatasi } from '../../utils/katalog';
+import './SellerDashboard.css';
+import './SellerHome.css';
+import './SellerPages.css';
 
-const SellerReviews = () => {
-  const navigate = useNavigate();
-  const sellerString = sessionStorage.getItem("seller");
-  const seller = sellerString ? JSON.parse(sellerString) : null;
-  
-  const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [averageRating, setAverageRating] = useState(0);
+const Yildiz = ({ n, size = 15 }) => (
+  <span className="spx-stars" aria-label={`${n} yıldız`}>
+    {[1, 2, 3, 4, 5].map((i) => (
+      <svg key={i} width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" className={i <= n ? 'is-on' : ''}>
+        <path d="M10 1.8l2.5 5.3 5.8.7-4.3 4 1.1 5.7L10 14.7l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7L10 1.8Z" />
+      </svg>
+    ))}
+  </span>
+);
+
+export default function SellerReviews() {
+  const seller = getSession('seller');
+  const [list, setList] = useState([]);
+  const [state, setState] = useState('loading');
+  const [filtre, setFiltre] = useState(0);
 
   useEffect(() => {
-    if (!seller) { navigate('/seller/login'); return; }
+    document.title = 'Değerlendirmeler · Satıcı Paneli';
+    fetch(`${API_URL}/api/seller/product-reviews/${seller.SellerID}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => { setList(Array.isArray(d) ? d : []); setState('ready'); })
+      .catch(() => setState('error'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    fetch(`http://localhost:3000/api/seller/product-reviews/${seller.SellerID}`)
-      .then(res => res.json())
-      .then(data => {
-        setReviews(data);
-        
-        // Ortalamayı Hesapla
-        if (data.length > 0) {
-            const total = data.reduce((acc, curr) => acc + curr.Rating, 0);
-            setAverageRating((total / data.length).toFixed(1));
-        }
-        
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error(err);
-        setLoading(false);
-      });
-  }, [seller, navigate]);
-
-  const cikisYap = () => { sessionStorage.removeItem("seller"); navigate('/seller/login'); };
-  const formatDate = (dateString) => new Date(dateString).toLocaleDateString('tr-TR');
-
-  const renderStars = (rating) => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-        if (i <= rating) {
-            stars.push(<span key={i} style={{color:'#f1c40f'}}>★</span>); 
-        } else {
-            stars.push(<span key={i} style={{color:'#ddd'}}>★</span>); 
-        }
-    }
-    return stars;
-  };
+  const ozet = useMemo(() => {
+    const dag = [5, 4, 3, 2, 1].map((s) => list.filter((r) => Number(r.Rating) === s).length);
+    const ort = list.length ? list.reduce((t, r) => t + Number(r.Rating), 0) / list.length : 0;
+    return { dag, ort };
+  }, [list]);
+  const gorunen = filtre ? list.filter((r) => Number(r.Rating) === filtre) : list;
 
   return (
     <div className="dashboard-container">
-      {/* SIDEBAR */}
       <SellerSidebar activePage="reviews" />
-
-      <div className="main-content">
-        <div className="products-header">
-          <h2>⭐ Ürün Değerlendirmeleri</h2>
+      <main className="main-content sd spx">
+        <div className="sd-head">
+          <div><p className="sd-date">Müşteriler</p><h1>Değerlendirmeler</h1></div>
         </div>
 
-        {/* ÖZET KARTI */}
-        <div style={{
-            backgroundColor: 'white', 
-            padding: '20px', 
-            borderRadius: '10px', 
-            marginBottom: '20px', 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '20px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.05)'
-        }}>
-            <div style={{fontSize: '40px', fontWeight: 'bold', color: '#2c3e50'}}>{averageRating}</div>
-            <div>
-                <div style={{fontSize: '20px', color: '#f1c40f'}}>
-                    {'★'.repeat(Math.round(averageRating))}<span style={{color:'#ddd'}}>{'★'.repeat(5 - Math.round(averageRating))}</span>
-                </div>
-                <div style={{color: '#7f8c8d', fontSize:'14px'}}>Genel Mağaza Puanı ({reviews.length} Değerlendirme)</div>
-            </div>
-        </div>
+        {state === 'loading' && <div className="sd-card sd-skel" />}
+        {state === 'error' && <div className="sd-card sd-empty"><h3>Değerlendirmeler yüklenemedi</h3><p>Sunucuya ulaşılamadı.</p></div>}
 
-        {loading ? <p>Yükleniyor...</p> : (
-          <div className="reviews-list" style={{display:'flex', flexDirection:'column', gap:'15px'}}>
-            
-            {reviews.length > 0 ? reviews.map((review) => (
-              <div key={review.ReviewID} style={{
-                  backgroundColor:'white', 
-                  padding:'20px', 
-                  borderRadius:'10px', 
-                  boxShadow:'0 2px 5px rgba(0,0,0,0.03)', 
-                  display:'flex', 
-                  gap:'20px',
-                  borderLeft: review.Rating >= 4 ? '5px solid #2ecc71' : (review.Rating <= 2 ? '5px solid #e74c3c' : '5px solid #f1c40f')
-              }}>
-                <img 
-                    src={review.ImageURL} 
-                    alt="Ürün" 
-                    style={{width:'70px', height:'70px', objectFit:'cover', borderRadius:'8px', border:'1px solid #eee'}} 
-                />
-                <div style={{flex:1}}>
-                    <div style={{display:'flex', justifyContent:'space-between', marginBottom:'5px'}}>
-                        <span style={{fontWeight:'bold', fontSize:'15px', color:'#2c3e50'}}>{review.ProductName}</span>
-                        <span style={{fontSize:'12px', color:'#95a5a6'}}>{formatDate(review.ReviewDate)}</span>
-                    </div>
-
-                    <div style={{display:'flex', alignItems:'center', gap:'10px', marginBottom:'10px'}}>
-                        <div style={{fontSize:'18px'}}>{renderStars(review.Rating)}</div>
-                        <span style={{fontSize:'13px', fontWeight:'600', color:'#555'}}>{review.FullName}</span>
-                    </div>
-
-                    <div style={{color:'#666', fontSize:'14px', lineHeight:'1.5'}}>
-                        "{review.Comment}"
-                    </div>
-                </div>
+        {state === 'ready' && (
+          <>
+            <section className="sd-card spx-rsum">
+              <div className="spx-rsum__score">
+                <strong>{list.length ? ozet.ort.toFixed(1) : '—'}</strong>
+                <Yildiz n={Math.round(ozet.ort)} size={18} />
+                <span>{sayi(list.length)} değerlendirme</span>
               </div>
-            )) : (
-                <div style={{textAlign:'center', padding:'40px', color:'#999'}}>
-                    <h3>Henüz hiç değerlendirme yapılmamış. ⭐</h3>
-                </div>
+              <div className="spx-rsum__bars">
+                {ozet.dag.map((n, i) => {
+                  const s = 5 - i;
+                  return (
+                    <button key={s} type="button" className={filtre === s ? 'is-on' : ''} onClick={() => setFiltre(filtre === s ? 0 : s)} aria-pressed={filtre === s}>
+                      <span>{s} yıldız</span><i><b style={{ width: `${list.length ? (n / list.length) * 100 : 0}%` }} /></i><em>{n}</em>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {filtre > 0 && <p className="sd-muted spx-filterinfo">{filtre} yıldızlı değerlendirmeler gösteriliyor · <button type="button" onClick={() => setFiltre(0)}>Filtreyi kaldır</button></p>}
+
+            {gorunen.length === 0 ? (
+              <div className="sd-card sd-empty"><h3>Henüz değerlendirme yok</h3><p>Müşteriler teslim aldıkları ürünleri değerlendirdiğinde burada göreceksin.</p></div>
+            ) : (
+              <div className="spx-reviews">
+                {gorunen.map((r) => (
+                  <article key={r.ReviewID} className="sd-card spx-review">
+                    <div className="spx-q__prod">
+                      <img src={kucukResim(r.ImageURL)} alt="" onError={(e) => resimHatasi(e, r.ImageURL)} />
+                      <div><strong>{r.ProductName}</strong><small>{r.FullName} · {tarih(r.CreatedAt)}</small></div>
+                      <Yildiz n={Number(r.Rating)} />
+                    </div>
+                    <p className="spx-q__text">{r.Comment}</p>
+                  </article>
+                ))}
+              </div>
             )}
-          </div>
+          </>
         )}
-      </div>
+      </main>
     </div>
   );
-};
-
-export default SellerReviews;
+}

@@ -1,0 +1,77 @@
+/* Satıcı paneli — Siparişler, Sorular, Değerlendirmeler */
+.spx .spx-search { width: min(360px, 100%); height: 44px; padding: 0 16px; font-size: 14px; border-radius: 999px !important; }
+.spx-hint { max-width: 380px; margin: 0; }
+
+.spx-tabs { display: flex; gap: 6px; margin: 0 0 18px; padding: 4px; background: var(--paper-2); border-radius: 999px; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.spx .spx-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.spx .spx-tabs button.is-on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(47, 59, 44, .12); }
+.spx-tabs em { font-style: normal; font-size: 12px; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(47, 59, 44, .08); text-align: center; }
+.spx-tabs .is-on em { background: var(--forest); color: #f6f1e9; }
+
+.spx-toast { position: fixed; left: 50%; bottom: 28px; z-index: 200; transform: translateX(-50%); padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #f6f1e9; font-size: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.2); }
+.spx-toast--err { background: var(--sale); }
+.spx .sd-skel { height: 160px; }
+.spx .sd-btn:disabled { opacity: .55; cursor: progress; }
+.spx .sd-btn { height: 38px; padding: 0 16px; font-size: 13.5px; }
+.spx .spx-ghost { height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--sale); font-weight: 600; font-size: 13px; cursor: pointer; }
+.spx .spx-ghost:hover { background: #fbefea; }
+
+/* Siparişler */
+.spx-orders { display: flex; flex-direction: column; gap: 14px; }
+.spx-order { padding: 0; overflow: hidden; }
+.spx-order__head { display: flex; gap: 32px; flex-wrap: wrap; padding: 16px 22px; background: #f8f4ec; border-bottom: 1px solid var(--line); }
+.spx-order__head span { display: block; font-size: 12px; color: var(--muted); }
+.spx-order__head strong { font-size: 14.5px; }
+.spx-order__addr { margin: 0; padding: 12px 22px; font-size: 13.5px; color: var(--muted); border-bottom: 1px dashed var(--line); }
+.spx-order__addr b { color: var(--ink); font-weight: 600; }
+.spx-order__items { list-style: none; margin: 0; padding: 4px 22px; }
+.spx-order__items li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 12px 0; }
+.spx-order__items li + li { border-top: 1px solid #eee6d8; }
+.spx-order__items img { width: 48px; height: 62px; object-fit: contain; border-radius: 10px; background: #efe9df; padding: 3px; mix-blend-mode: multiply; }
+.spx-order__info { min-width: 0; }
+.spx-order__info strong { display: block; font-size: 14.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spx-order__info small { font-size: 12.5px; color: var(--muted); }
+.spx-order__acts { display: flex; gap: 8px; justify-content: flex-end; min-width: 200px; }
+
+/* Sorular ve yorumlar */
+.spx-qa, .spx-reviews { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.spx-q, .spx-review { padding: 18px 20px; }
+.spx-q.is-answered { background: #fbf8f2; }
+.spx-q__prod { display: flex; align-items: center; gap: 12px; }
+.spx-q__prod img { flex: 0 0 auto; width: 42px; height: 54px; object-fit: contain; border-radius: 10px; background: #efe9df; padding: 3px; mix-blend-mode: multiply; }
+.spx-q__prod > div { flex: 1; min-width: 0; }
+.spx-q__prod strong { display: block; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spx-q__prod small { font-size: 12px; color: var(--muted); }
+.spx-q__text { margin: 14px 0 0; font-size: 15px; line-height: 1.55; }
+.spx-q__answer { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #e6efe0; }
+.spx-q__answer b { font-size: 12px; color: var(--forest); }
+.spx-q__answer p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; }
+.spx-q__form { margin-top: 12px; }
+.spx-q__form textarea { width: 100%; padding: 10px 14px; font-size: 14px; line-height: 1.5; resize: vertical; }
+.spx-q__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.spx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.spx .spx-chips button { padding: 6px 10px; border: 1px dashed var(--line-2); border-radius: 999px; background: none; font-size: 12px; color: var(--muted); cursor: pointer; text-align: left; }
+.spx .spx-chips button:hover { border-color: var(--forest); color: var(--ink); }
+
+.spx-stars { display: inline-flex; gap: 1px; }
+.spx-stars svg { fill: #ddd3c2; }
+.spx-stars svg.is-on { fill: #c58b2a; }
+.spx-rsum { display: grid; grid-template-columns: 220px 1fr; gap: 40px; align-items: center; padding: 22px 26px; margin-bottom: 16px; max-width: 820px; }
+.spx-rsum__score { display: flex; flex-direction: column; gap: 6px; }
+.spx-rsum__score strong { font-family: var(--serif); font-weight: 400; font-size: 54px; line-height: 1; }
+.spx-rsum__score span { font-size: 13px; color: var(--muted); }
+.spx-rsum__bars { display: flex; flex-direction: column; gap: 4px; }
+.spx .spx-rsum__bars button { display: grid; grid-template-columns: 64px 1fr 32px; align-items: center; gap: 10px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; font-size: 13px; color: var(--muted); cursor: pointer; }
+.spx .spx-rsum__bars button:hover, .spx .spx-rsum__bars button.is-on { background: var(--paper-2); color: var(--ink); }
+.spx-rsum__bars i { height: 7px; border-radius: 7px; background: var(--paper-2); overflow: hidden; }
+.spx-rsum__bars b { display: block; height: 100%; border-radius: 7px; background: #c58b2a; }
+.spx-rsum__bars em { font-style: normal; text-align: right; }
+.spx-filterinfo { margin: 0 0 12px !important; }
+.spx-filterinfo button { border: 0; background: none; color: var(--forest); text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+@media (max-width: 900px) {
+  .spx-order__items li { grid-template-columns: 48px 1fr; }
+  .spx-order__items .sd-status, .spx-order__acts { grid-column: 2; justify-content: flex-start; min-width: 0; }
+  .spx-qa, .spx-reviews { grid-template-columns: 1fr; }
+  .spx-rsum { grid-template-columns: 1fr; gap: 16px; }
+}

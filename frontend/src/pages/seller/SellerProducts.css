@@ -5,8 +5,8 @@
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background-color: #f4f6f9;
-  font-family: 'Segoe UI', sans-serif;
+  background-color: #f6f1e9;
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
 }
 
 /* --- ÜST KISIM (HEADER & ARAMA) --- */
@@ -16,13 +16,13 @@
   align-items: center;
   background-color: white;
   padding: 20px;
-  border-bottom: 1px solid #e0e0e0;
+  border-bottom: 1px solid #e1d8c8;
   flex-shrink: 0; /* Küçülmesin */
 }
 
 .products-header h2 {
   margin: 0;
-  color: #2c3e50;
+  color: #1e231c;
   font-size: 24px;
 }
 
@@ -36,18 +36,18 @@
 .search-box input {
   width: 100%;
   padding: 12px 15px 12px 40px;
-  border: 1px solid #dcdcdc;
+  border: 1px solid #d8cfbf;
   border-radius: 8px;
   font-size: 14px;
-  background-color: #f9f9f9;
+  background-color: #fbf8f2;
   transition: all 0.3s;
 }
 
 .search-box input:focus {
   background-color: white;
-  border-color: #3498db;
+  border-color: #2f3b2c;
   outline: none;
-  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+  box-shadow: 0 0 0 3px rgba(47, 59, 44, 0.1);
 }
 
 .search-icon {
@@ -55,7 +55,7 @@
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #95a5a6;
+  color: #6f6b61;
 }
 
 /* --- ANA GÖVDE (SOL FİLTRE + SAĞ ÜRÜNLER) --- */
@@ -69,7 +69,7 @@
 .filter-sidebar {
   width: 320px; /* 🔥 GENİŞLİK: Yaklaşık 1.5 - 2 Ürün kartı boyutu */
   background-color: white;
-  border-right: 1px solid #e0e0e0;
+  border-right: 1px solid #e1d8c8;
   padding: 20px;
   overflow-y: auto; /* Kendi içinde kayabilsin */
   flex-shrink: 0; /* Asla küçülmesin */
@@ -79,13 +79,13 @@
 }
 
 .filter-group {
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid #ebe3d5;
   padding-bottom: 15px;
 }
 
 .filter-title {
   font-weight: 700;
-  color: #2c3e50;
+  color: #1e231c;
   margin-bottom: 10px;
   font-size: 15px;
   display: flex;
@@ -114,11 +114,11 @@
   width: 16px;
   height: 16px;
   cursor: pointer;
-  accent-color: #3498db;
+  accent-color: #2f3b2c;
 }
 
 .filter-checkbox:hover {
-  color: #3498db;
+  color: #2f3b2c;
 }
 
 /* --- SAĞ ÜRÜN IZGARASI --- */
@@ -126,7 +126,7 @@
   flex: 1; /* Kalan tüm alanı kapla */
   padding: 20px;
   overflow-y: auto; /* SADECE BU ALAN KAYAR */
-  background-color: #f4f6f9;
+  background-color: #f6f1e9;
 }
 
 .products-grid {
@@ -142,7 +142,7 @@
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.05);
   overflow: hidden;
-  border: 1px solid #eee;
+  border: 1px solid #e1d8c8;
   transition: transform 0.2s;
   display: flex;
   flex-direction: column;
@@ -159,7 +159,7 @@
   object-fit: contain;
   background-color: #fff;
   padding: 10px;
-  border-bottom: 1px solid #f9f9f9;
+  border-bottom: 1px solid #fbf8f2;
 }
 
 .card-details {
@@ -172,14 +172,14 @@
 .category-badge {
   font-size: 11px;
   text-transform: uppercase;
-  color: #95a5a6;
+  color: #6f6b61;
   font-weight: 700;
   margin-bottom: 5px;
 }
 
 .product-title {
   font-size: 15px;
-  color: #2c3e50;
+  color: #1e231c;
   margin: 0 0 10px 0;
   font-weight: 600;
   line-height: 1.4;
@@ -197,9 +197,9 @@
   align-items: center;
 }
 
-.price { font-size: 18px; font-weight: bold; color: #27ae60; }
-.stock { font-size: 12px; background: #34495e; color: white; padding: 4px 8px; border-radius: 4px; }
-.stock.low { background-color: #e74c3c; }
+.price { font-size: 18px; font-weight: bold; color: #3d6a39; }
+.stock { font-size: 12px; background: #2f3b2c; color: white; padding: 4px 8px; border-radius: 4px; }
+.stock.low { background-color: #b2452f; }
 
 
 /*! Ürün Güncelleme Silme için ekstra özellikler */
@@ -209,8 +209,8 @@
   display: flex;
   justify-content: space-between; /* Butonları iki uca yasla */
   padding: 10px 15px;
-  background-color: #f8f9fa; /* Hafif gri zemin */
-  border-top: 1px solid #eee;
+  background-color: #f6f1e9; /* Hafif gri zemin */
+  border-top: 1px solid #e1d8c8;
   margin-top: auto; /* Kartın en altına it */
 }
 
@@ -229,20 +229,20 @@
 
 /* Düzenle Butonu (Mavi) */
 .edit-btn {
-  background-color: #e3f2fd;
-  color: #1976d2;
+  background-color: #ece4d6;
+  color: #2f3b2c;
 }
 
 .edit-btn:hover {
-  background-color: #bbdefb;
+  background-color: #d8cfbf;
 }
 
 /* Sil Butonu (Kırmızı) */
 .delete-btn {
-  background-color: #ffebee;
-  color: #c62828;
+  background-color: #fbefea;
+  color: #9a3a27;
 }
 
 .delete-btn:hover {
-  background-color: #ffcdd2;
+  background-color: #ecc9bf;
 }

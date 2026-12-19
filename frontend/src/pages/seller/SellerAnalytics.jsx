@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './SellerDashboard.css';
 import SellerSidebar from './components/SellerSidebar';
+import { API_URL } from '../../config';
 
-const API_BASE = 'http://localhost:3000';
+const API_BASE = `${API_URL}`;
 
 function formatMoney(amount) {
   return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(Number(amount || 0));
@@ -145,11 +146,11 @@ const SellerAnalytics = () => {
         <div className="header-bar">
           <h1>Satıcı Analiz</h1>
           <div className="user-info" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ color: '#7f8c8d' }}>Zaman:</span>
+            <span style={{ color: '#6f6b61' }}>Zaman:</span>
             <select
               value={days}
               onChange={(e) => setDays(parseInt(e.target.value, 10))}
-              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid #eee', fontWeight: 700 }}
+              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid #e1d8c8', fontWeight: 700 }}
               disabled={loading || insightsLoading}
             >
               <option value={7}>Son 7 gün</option>
@@ -161,7 +162,7 @@ const SellerAnalytics = () => {
               onClick={loadInsights}
               disabled={loading || !!error || insightsLoading || !data}
               style={{
-                background: '#ff9f43',
+                background: '#a8603c',
                 color: '#fff',
                 border: 'none',
                 padding: '9px 12px',
@@ -177,13 +178,13 @@ const SellerAnalytics = () => {
               <span style={{ color: '#555', fontWeight: 800 }}>{insightsStatus || 'Çalışıyor...'}</span>
             )}
             {!insightsLoading && insightsError && (
-              <span style={{ color: '#c0392b', fontWeight: 800 }}>{insightsError}</span>
+              <span style={{ color: '#9a3a27', fontWeight: 800 }}>{insightsError}</span>
             )}
           </div>
         </div>
 
         {error && (
-          <div style={{ background: '#fff', border: '1px solid #f3d7d7', color: '#c0392b', padding: 14, borderRadius: 12, fontWeight: 800 }}>
+          <div style={{ background: '#fff', border: '1px solid #ecc9bf', color: '#9a3a27', padding: 14, borderRadius: 12, fontWeight: 800 }}>
             {error}
           </div>
         )}
@@ -252,10 +253,10 @@ const SellerAnalytics = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 16, marginTop: 16 }}>
-              <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: 16 }}>
+              <div style={{ background: '#fff', border: '1px solid #e1d8c8', borderRadius: 12, padding: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <h2 style={{ margin: 0, fontSize: 18 }}>🔥 Top Satılan 5 Ürün</h2>
-                  <span style={{ color: '#7f8c8d', fontSize: 12 }}>Sıralama: teslim cirosu</span>
+                  <span style={{ color: '#6f6b61', fontSize: 12 }}>Sıralama: teslim cirosu</span>
                 </div>
 
                 {topProducts.length === 0 ? (
@@ -268,7 +269,7 @@ const SellerAnalytics = () => {
                         style={{
                           display: 'flex',
                           gap: 12,
-                          border: '1px solid #f0f0f0',
+                          border: '1px solid #ebe3d5',
                           borderRadius: 12,
                           padding: 12,
                           alignItems: 'center'
@@ -277,10 +278,10 @@ const SellerAnalytics = () => {
                         <img
                           src={getImageSrc(p.ImageURL)}
                           alt={p.ProductName}
-                          style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover', border: '1px solid #eee' }}
+                          style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover', border: '1px solid #e1d8c8' }}
                         />
                         <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 900, color: '#2c3e50' }}>{p.ProductName}</div>
+                          <div style={{ fontWeight: 900, color: '#1e231c' }}>{p.ProductName}</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6, color: '#666', fontSize: 12 }}>
                             {p.Category && <span>🏷️ {p.Category}</span>}
                             {p.Color && <span>🎨 {p.Color}</span>}
@@ -299,7 +300,7 @@ const SellerAnalytics = () => {
                 )}
               </div>
 
-              <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: 16 }}>
+              <div style={{ background: '#fff', border: '1px solid #e1d8c8', borderRadius: 12, padding: 16 }}>
                 <h2 style={{ margin: 0, fontSize: 18, marginBottom: 10 }}>⚠️ Düşük Stok</h2>
                 {lowStock.length === 0 ? (
                   <div style={{ color: '#777' }}>Düşük stok uyarısı yok (≤10).</div>
@@ -312,7 +313,7 @@ const SellerAnalytics = () => {
                           display: 'flex',
                           gap: 10,
                           alignItems: 'center',
-                          border: '1px solid #f0f0f0',
+                          border: '1px solid #ebe3d5',
                           borderRadius: 12,
                           padding: 12
                         }}
@@ -320,17 +321,17 @@ const SellerAnalytics = () => {
                         <img
                           src={getImageSrc(p.ImageURL)}
                           alt={p.ProductName}
-                          style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', border: '1px solid #eee' }}
+                          style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', border: '1px solid #e1d8c8' }}
                         />
                         <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 900, fontSize: 13, color: '#2c3e50' }}>{p.ProductName}</div>
+                          <div style={{ fontWeight: 900, fontSize: 13, color: '#1e231c' }}>{p.ProductName}</div>
                           <div style={{ fontSize: 12, color: '#666' }}>{formatMoney(p.Price)} · Stok: <b>{p.Stock}</b></div>
                         </div>
                         <button
                           type="button"
                           onClick={() => navigate(`/seller/edit-product/${p.ProductID}`)}
                           style={{
-                            border: '1px solid #eee',
+                            border: '1px solid #e1d8c8',
                             background: '#fff',
                             padding: '8px 10px',
                             borderRadius: 10,
@@ -348,17 +349,17 @@ const SellerAnalytics = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 16 }}>
-              <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: 16 }}>
+              <div style={{ background: '#fff', border: '1px solid #e1d8c8', borderRadius: 12, padding: 16 }}>
                 <h2 style={{ margin: 0, fontSize: 18, marginBottom: 10 }}>📝 Son Yorumlar</h2>
                 {recentReviews.length === 0 ? (
                   <div style={{ color: '#777' }}>Bu aralıkta yorum yok.</div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {recentReviews.map((r) => (
-                      <div key={r.ReviewID} style={{ border: '1px solid #f0f0f0', borderRadius: 12, padding: 12 }}>
+                      <div key={r.ReviewID} style={{ border: '1px solid #ebe3d5', borderRadius: 12, padding: 12 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                          <div style={{ fontWeight: 900, color: '#2c3e50' }}>{r.ProductName}</div>
-                          <div style={{ color: '#7f8c8d', fontSize: 12 }}>{formatDateTime(r.CreatedAt)}</div>
+                          <div style={{ fontWeight: 900, color: '#1e231c' }}>{r.ProductName}</div>
+                          <div style={{ color: '#6f6b61', fontSize: 12 }}>{formatDateTime(r.CreatedAt)}</div>
                         </div>
                         <div style={{ marginTop: 6, color: '#666', fontSize: 12 }}>⭐ {r.Rating} · {r.FullName}</div>
                         <div style={{ marginTop: 8, color: '#555', fontSize: 13, lineHeight: 1.4 }}>
@@ -370,10 +371,10 @@ const SellerAnalytics = () => {
                 )}
               </div>
 
-              <div ref={insightsRef} style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: 16 }}>
+              <div ref={insightsRef} style={{ background: '#fff', border: '1px solid #e1d8c8', borderRadius: 12, padding: 16 }}>
                 <h2 style={{ margin: 0, fontSize: 18, marginBottom: 10 }}>🤖 AI Analiz</h2>
                 {insightsError && (
-                  <div style={{ color: '#c0392b', fontWeight: 800, marginBottom: 10 }}>{insightsError}</div>
+                  <div style={{ color: '#9a3a27', fontWeight: 800, marginBottom: 10 }}>{insightsError}</div>
                 )}
                 {insightsLoading && (
                   <div style={{ color: '#555', fontWeight: 800, marginBottom: 10 }}>
@@ -390,9 +391,9 @@ const SellerAnalytics = () => {
                   <div style={{
                     whiteSpace: 'pre-wrap',
                     lineHeight: 1.5,
-                    color: '#2c3e50',
+                    color: '#1e231c',
                     background: '#fff',
-                    border: '1px solid #f0f0f0',
+                    border: '1px solid #ebe3d5',
                     borderRadius: 12,
                     padding: 12
                   }}>
@@ -404,12 +405,12 @@ const SellerAnalytics = () => {
                   <div style={{
                     marginTop: 12,
                     background: '#fffdf8',
-                    border: '1px solid #f0f0f0',
+                    border: '1px solid #ebe3d5',
                     borderRadius: 12,
                     padding: 12
                   }}>
                     <div style={{ fontWeight: 900, marginBottom: 8 }}>Kısa AI Yorumu</div>
-                    <ul style={{ margin: 0, paddingLeft: 18, color: '#2c3e50', lineHeight: 1.5 }}>
+                    <ul style={{ margin: 0, paddingLeft: 18, color: '#1e231c', lineHeight: 1.5 }}>
                       {llmComment.slice(0, 6).map((b, idx) => (
                         <li key={idx}>{b}</li>
                       ))}

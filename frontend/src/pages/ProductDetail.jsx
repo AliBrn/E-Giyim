@@ -1,301 +1,366 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import './Home.css'; 
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { API_URL } from '../config';
+import StoreHeader from '../components/store/StoreHeader';
+import StoreFooter from '../components/store/StoreFooter';
+import ProductCard, { Stars } from '../components/store/ProductCard';
+import { HeartIcon, TruckIcon, ReturnIcon, BoltIcon, CameraIcon, BoxIcon } from '../components/store/Icons';
+import useMagaza from '../utils/useMagaza';
+import { sonBakilanaEkle } from '../utils/sonBakilan';
+import {
+  BOS_RESIM, CINSIYET, cinsiyetAdi, cinsiyetKey, fiyat, kategoriAdi, kullanimAdi, renkAdi, renkKodu,
+  resimAdresi, sayi, sezonAdi, tarih,
+} from '../utils/katalog';
+import '../components/store/store.css';
+import './ProductDetail.css';
 
-function ProductDetail() {
-  const { id } = useParams(); 
+const BEDENLER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const BEDEN_TABLOSU = [
+  ['XS', '80–84', '62–66', '86–90'],
+  ['S', '86–90', '68–72', '92–96'],
+  ['M', '92–96', '74–78', '98–102'],
+  ['L', '98–102', '80–84', '104–108'],
+  ['XL', '104–110', '86–92', '110–116'],
+  ['XXL', '112–118', '94–100', '118–124'],
+];
+
+export default function ProductDetail() {
+  const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('desc'); 
-  const [selectedSize, setSelectedSize] = useState('M'); 
-  
+  const { user, favs, cartCount, toast, notify, toggleFav, addToCart } = useMagaza();
+
+  // Karttan gelen bilgiyle sayfa anında açılır, ayrıntılar arkadan yüklenir
+  const [product, setProduct] = useState(location.state?.product || null);
+  const [similar, setSimilar] = useState([]);
+  const [state, setState] = useState(location.state?.product ? 'partial' : 'loading');
+  const [size, setSize] = useState('');
+  const [tab, setTab] = useState('ozellik');
+  const [guide, setGuide] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+
   const [reviews, setReviews] = useState([]);
-  const [newComment, setNewComment] = useState("");
-  const [newRating, setNewRating] = useState(5);
-  
   const [questions, setQuestions] = useState([]);
-  const [newQuestion, setNewQuestion] = useState("");
-
-  const [favoriler, setFavoriler] = useState([]); 
-  const [bildirim, setBildirim] = useState(null);
-
-  const userString = sessionStorage.getItem("user");
-  const user = userString ? JSON.parse(userString) : null;
-
-  // --- 📸 1. DÜZELTİLEN RESİM MANTIĞI (Dataset ve Uploads Ayrımı) ---
-  const getImageSrc = (imgUrl) => {
-    if (!imgUrl) return "https://via.placeholder.com/400x500?text=Resim+Yok";
-    if (imgUrl.startsWith('http')) return imgUrl;
-
-    // A. Clean Dataset (Frontend Public Klasörü)
-    if (imgUrl.includes('clean_dataset')) {
-        return imgUrl.startsWith('/') ? imgUrl : `/${imgUrl}`;
-    }
-
-    // B. Uploads (Backend Dizini)
-    if (imgUrl.includes('uploads')) {
-        const cleanPath = imgUrl.replace(/^\/+/, '');
-        return `http://localhost:3000/${cleanPath}`;
-    }
-
-    return imgUrl;
-  };
-
-  const mesajGoster = (mesaj, tur = 'success') => {
-    setBildirim({ mesaj, tur });
-    setTimeout(() => setBildirim(null), 3000);
-  };
+  const [comment, setComment] = useState('');
+  const [rating, setRating] = useState(5);
+  const [question, setQuestion] = useState('');
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    if (!user) {
-        navigate("/login");
-        return;
-    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setProduct(location.state?.product || null);
+    setState(location.state?.product ? 'partial' : 'loading');
+    setSize('');
+    setTab('ozellik');
+    setImgLoaded(false);
 
-    const API_BASE = "http://localhost:3000";
+    fetch(`${API_URL}/api/catalog/product/${id}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => { setProduct(d.product); setSimilar(d.similar || []); setState('ready'); })
+      .catch((code) => setState(code === 404 ? 'notfound' : 'error'));
+    fetch(`${API_URL}/api/reviews/${id}`).then((r) => r.json()).then((d) => setReviews(Array.isArray(d) ? d : [])).catch(() => {});
+    fetch(`${API_URL}/api/questions/${id}`).then((r) => r.json()).then((d) => setQuestions(Array.isArray(d) ? d : [])).catch(() => {});
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // 1. Ürün Detayı
-    fetch(`${API_BASE}/api/products/${id}`)
-      .then(res => res.json())
-      .then(data => { 
-          if(data && !data.error) { setProduct(data); } 
-          setLoading(false); 
-      })
-      .catch(err => { console.error("Hata:", err); setLoading(false); });
+  useEffect(() => {
+    if (product) document.title = `${product.ProductName} · E-GİYİM`;
+    if (state === 'ready' && product) sonBakilanaEkle(product);
+  }, [product, state]);
 
-    // 2. Yorumları Çek
-    fetch(`${API_BASE}/api/reviews/${id}`).then(res => res.json()).then(data => setReviews(data));
+  // Değerlendirme özeti
+  const summary = useMemo(() => {
+    const dist = [5, 4, 3, 2, 1].map((s) => reviews.filter((r) => Number(r.Rating) === s).length);
+    const avg = reviews.length ? reviews.reduce((t, r) => t + Number(r.Rating || 0), 0) / reviews.length : Number(product?.Rating || 0);
+    return { dist, avg };
+  }, [reviews, product]);
 
-    // 3. Soruları Çek
-    fetch(`${API_BASE}/api/questions/${id}`).then(res => res.json()).then(data => setQuestions(data));
+  if (state === 'notfound' || (state === 'error' && !product)) {
+    return (
+      <div className="gm-page">
+        <StoreHeader favCount={favs.length} cartCount={cartCount} />
+        <main className="gm-main">
+          <div className="gm-empty pd-missing">
+            <h3>{state === 'notfound' ? 'Bu ürün artık satışta değil' : 'Ürün bilgisi alınamadı'}</h3>
+            <p>{state === 'notfound' ? 'Aradığın ürün kaldırılmış olabilir. Benzer ürünlere göz atabilirsin.' : 'Sunucuya ulaşılamadı. Backend\'in çalıştığından emin olup tekrar dene.'}</p>
+            <Link to="/home" className="gm-btn">Alışverişe dön</Link>
+          </div>
+        </main>
+        <StoreFooter />
+      </div>
+    );
+  }
 
-    // 4. Favoriler
-    fetch(`${API_BASE}/api/favorites/${user.UserID}`)
-      .then(res => res.json())
-      .then(favData => { setFavoriler(favData.map(f => f.ProductID)); });
-  }, [id, user, navigate]);
+  if (!product) {
+    return (
+      <div className="gm-page">
+        <StoreHeader favCount={favs.length} cartCount={cartCount} />
+        <main className="gm-main">
+          <div className="pd-grid pd-skeleton"><div className="gm-skel"><span /></div><div className="gm-skel"><i /><i /><i /><i /></div></div>
+        </main>
+      </div>
+    );
+  }
 
-  const toggleFavori = async () => {
-    if (!user) { mesajGoster("Giriş yapmalısınız!", "error"); return; }
-    const urunId = parseInt(id); 
-    const isFav = favoriler.includes(urunId);
-    
-    setFavoriler(isFav ? favoriler.filter(fid => fid !== urunId) : [...favoriler, urunId]);
-    mesajGoster(isFav ? "Favorilerinden çıkarıldı." : "Favorilere eklendi! ❤️", isFav ? "info" : "success");
+  const p = product;
+  const stok = Number(p.Stock);
+  const tukendi = stok < 1;
+  const fav = favs.includes(p.ProductID);
+  const gKey = cinsiyetKey(p.Gender);
+  const gLabel = CINSIYET.find((g) => g.key === gKey)?.label;
 
-    try {
-        await fetch('http://localhost:3000/api/favorites/toggle', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: user.UserID, productId: urunId })
-        });
-    } catch (error) { console.error("Favori hatası:", error); }
+  const ekle = async () => {
+    if (!size) return notify('Lütfen bir beden seç.', 'err');
+    await addToCart(p.ProductID, size);
   };
 
-  const sepeteEkle = async () => {
-    if (!user) { mesajGoster("Giriş yapmalısınız!", "error"); return; }
-    if (product.Stock < 1) { mesajGoster("Stokta yok.", "error"); return; }
+  const yorumGonder = async (e) => {
+    e.preventDefault();
+    if (!comment.trim()) return notify('Lütfen yorumunu yaz.', 'err');
+    setSending(true);
     try {
-      const response = await fetch('http://localhost:3000/api/cart/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.UserID, productId: product.ProductID, size: selectedSize })
+      const res = await fetch(`${API_URL}/api/reviews/add`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.UserID, productId: p.ProductID, rating, comment: comment.trim() }),
       });
-      if (response.ok) { mesajGoster(`Ürün (${selectedSize}) sepete eklendi! 🛒`); }
-    } catch (error) { console.error(error); }
+      const data = await res.json().catch(() => ({}));
+      if (data.success) {
+        notify('Değerlendirmen eklendi, teşekkürler!');
+        setComment('');
+        fetch(`${API_URL}/api/reviews/${id}`).then((r) => r.json()).then((d) => setReviews(Array.isArray(d) ? d : []));
+      } else notify(data.message || 'Değerlendirme gönderilemedi.', 'err');
+    } catch { notify('Değerlendirme gönderilemedi.', 'err'); }
+    setSending(false);
   };
 
-  const yorumGonder = async () => {
-      if (!user) { alert("Yorum yapmak için giriş yapmalısınız."); return; }
-      if (!newComment.trim()) { alert("Lütfen bir yorum yazın."); return; }
-      try {
-          const response = await fetch('http://localhost:3000/api/reviews/add', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId: user.UserID, productId: product.ProductID, rating: newRating, comment: newComment })
-          });
-          const data = await response.json();
-          if (data.success) {
-              mesajGoster("Yorumunuz eklendi!", "success"); setNewComment("");
-              fetch(`http://localhost:3000/api/reviews/${id}`).then(res => res.json()).then(d => setReviews(d));
-          } else { alert("⚠️ " + data.message); }
-      } catch (error) { console.error("Yorum hatası", error); }
-  };
-
-  const soruSor = async () => {
-    if (!user) { alert("Soru sormak için giriş yapmalısınız."); return; }
-    if (!newQuestion.trim()) { alert("Lütfen sorunuzu yazın."); return; }
+  const soruGonder = async (e) => {
+    e.preventDefault();
+    if (!question.trim()) return notify('Lütfen sorunu yaz.', 'err');
+    setSending(true);
     try {
-        const response = await fetch('http://localhost:3000/api/questions/add', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: user.UserID, productId: product.ProductID, question: newQuestion })
-        });
-        const data = await response.json();
-        if (data.success) {
-            mesajGoster("Sorunuz satıcıya iletildi!", "success");
-            setNewQuestion("");
-            fetch(`http://localhost:3000/api/questions/${id}`).then(res => res.json()).then(d => setQuestions(d));
-        }
-    } catch (error) { console.error("Soru hatası", error); }
+      const res = await fetch(`${API_URL}/api/questions/add`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.UserID, productId: p.ProductID, question: question.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.success) {
+        notify('Sorun satıcıya iletildi');
+        setQuestion('');
+        fetch(`${API_URL}/api/questions/${id}`).then((r) => r.json()).then((d) => setQuestions(Array.isArray(d) ? d : []));
+      } else notify(data.message || 'Soru gönderilemedi.', 'err');
+    } catch { notify('Soru gönderilemedi.', 'err'); }
+    setSending(false);
   };
 
-  if (loading) return <div style={{padding:'50px', textAlign:'center'}}>⏳ Ürün yükleniyor...</div>;
-  if (!product) return <div style={{padding:'50px', textAlign:'center'}}>❌ Ürün bulunamadı!</div>;
-
-  const indirimliFiyat = product.Price > 500 ? (product.Price * 0.85).toFixed(2) : null;
-  const isFavorite = favoriler.includes(parseInt(id)); 
+  const ozellikler = [
+    ['Kategori', kategoriAdi(p.Category)],
+    ['Cinsiyet', p.Gender && cinsiyetAdi(p.Gender)],
+    ['Renk', p.Color && renkAdi(p.Color)],
+    ['Marka', p.Brand],
+    ['Sezon', p.Season && sezonAdi(p.Season)],
+    ['Kullanım', p.Usage && kullanimAdi(p.Usage)],
+    ['Koleksiyon yılı', p.Year && String(p.Year).replace('.0', '')],
+    ['Satıcı', p.SellerName],
+    ['Ürün kodu', `EG-${p.ProductID}`],
+  ].filter(([, v]) => v);
 
   return (
-    <div className="page-wrapper">
-      {bildirim && <div className={`toast-notification ${bildirim.tur}`}>{bildirim.mesaj}</div>}
+    <div className="gm-page">
+      <StoreHeader favCount={favs.length} cartCount={cartCount} activeGender={gKey} />
+      {toast && <div className={`gm-toast gm-toast--${toast.type}`} role="status">{toast.text}</div>}
 
-      {/* 🚀 2. DÜZELTİLEN BUTON: navigate('/') YERİNE navigate('/home') YAPILDI */}
-      <div style={{ padding: '15px 40px', background: '#ff9f43', color: 'white', display: 'flex', alignItems: 'center' }}>
-          <button onClick={() => navigate('/home')} style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', fontSize: '16px', fontWeight: 'bold' }}>
-            <span>&larr;</span> Alışverişe Dön
-          </button>
-      </div>
+      <main className="gm-main">
+        <nav className="gm-crumbs" aria-label="Sayfa yolu">
+          <Link to="/home">Ana sayfa</Link>
+          {gLabel && <><span>/</span><Link to={`/home?cinsiyet=${gKey}`}>{gLabel}</Link></>}
+          <span>/</span><Link to={`/home?kategori=${encodeURIComponent(p.Category)}${gKey ? `&cinsiyet=${gKey}` : ''}`}>{kategoriAdi(p.Category)}</Link>
+          <span>/</span><span className="pd-crumb-last">{p.ProductName}</span>
+        </nav>
 
-      <div className="container" style={{ marginTop: '30px', paddingBottom: '50px' }}>
-        <div className="detail-wrapper" style={{ display: 'flex', gap: '40px', background: 'white', padding: '30px', borderRadius: '15px', boxShadow: '0 5px 20px rgba(0,0,0,0.05)', flexWrap: 'wrap' }}>
-          
-          <div className="detail-left" style={{ flex: '1 1 400px', textAlign: 'center', background: '#f9f9f9', borderRadius: '10px', padding: '20px' }}>
-            <img 
-                src={getImageSrc(product.ImageURL)} 
-                alt={product.ProductName} 
-                onError={(e) => { e.target.src = "https://via.placeholder.com/400x500?text=Resim+Yok"; }} 
-                style={{ width: '100%', maxHeight: '500px', objectFit: 'contain' }} 
-            />
+        <section className="pd-grid">
+          {/* ---------- Görsel ---------- */}
+          <div className="pd-media">
+            <div className={`pd-media__frame ${imgLoaded ? 'is-loaded' : ''}`}>
+              <img
+                src={resimAdresi(p.ImageURL)}
+                alt={p.ProductName}
+                fetchPriority="high"
+                onLoad={() => setImgLoaded(true)}
+                onError={(e) => { e.currentTarget.src = BOS_RESIM; setImgLoaded(true); }}
+              />
+              {p.FastDelivery ? <span className="gm-badge gm-badge--fast pd-media__badge"><BoltIcon size={12} /> Hızlı teslimat</span> : null}
+            </div>
+            <Link to="/ai-support" className="pd-media__ai">
+              <CameraIcon size={18} />
+              <span><strong>Benzerini mi arıyorsun?</strong> Fotoğraf yükle, yapay zeka benzer ürünleri bulsun.</span>
+            </Link>
           </div>
 
-          <div className="detail-right" style={{ flex: '1 1 400px' }}>
-            <h1 style={{ fontSize: '26px', color: '#333', margin: '0 0 10px 0', lineHeight: '1.3' }}>{product.ProductName}</h1>
-            <p style={{ color: '#7f8c8d', fontSize: '14px', marginBottom: '20px' }}>
-              Satıcı: <span style={{ color: '#ff9f43', fontWeight: 'bold' }}>{product.SellerName || "Mağaza"}</span> • 
-              <span style={{ color: '#f39c12', fontWeight: 'bold', marginLeft: '10px' }}>⭐ {product.Rating || 4.5}</span>
+          {/* ---------- Bilgiler ---------- */}
+          <div className="pd-info">
+            <p className="pd-brand">{p.Brand || p.SellerName}</p>
+            <h1 className="pd-title">{p.ProductName}</h1>
+            <button type="button" className="pd-rating" onClick={() => { setTab('yorum'); document.getElementById('pd-tabs')?.scrollIntoView({ behavior: 'smooth' }); }}>
+              <Stars value={summary.avg} size={15} />
+              <strong>{summary.avg.toFixed(1)}</strong>
+              <span>{sayi(reviews.length || p.ReviewCount || 0)} değerlendirme</span>
+              {questions.length > 0 && <span>· {questions.length} soru</span>}
+            </button>
+
+            <div className="pd-price">{fiyat(p.Price)}</div>
+            <p className="pd-ship">{Number(p.Price) >= 500 ? 'Bu ürünle kargo ücretsiz' : `${fiyat(500 - Number(p.Price))} daha ekle, kargo ücretsiz olsun`}</p>
+
+            {p.Color && (
+              <div className="pd-row">
+                <span className="pd-label">Renk</span>
+                <span className="pd-color"><i style={{ background: renkKodu(p.Color) }} />{renkAdi(p.Color)}</span>
+              </div>
+            )}
+
+            <div className="pd-row pd-row--top">
+              <span className="pd-label">Beden {size && <b>· {size}</b>}</span>
+              <button type="button" className="gm-textbtn" onClick={() => setGuide((g) => !g)}>{guide ? 'Beden tablosunu gizle' : 'Beden tablosu'}</button>
+            </div>
+            <div className="pd-sizes" role="radiogroup" aria-label="Beden">
+              {BEDENLER.map((b) => (
+                <button key={b} type="button" role="radio" aria-checked={size === b} className={size === b ? 'is-on' : ''} disabled={tukendi} onClick={() => setSize(b)}>{b}</button>
+              ))}
+            </div>
+            {guide && (
+              <table className="pd-guide">
+                <caption>Genel ölçü tablosudur; ürünün kalıbına göre küçük farklar olabilir.</caption>
+                <thead><tr><th>Beden</th><th>Göğüs (cm)</th><th>Bel (cm)</th><th>Basen (cm)</th></tr></thead>
+                <tbody>{BEDEN_TABLOSU.map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
+              </table>
+            )}
+
+            <p className={`pd-stock ${tukendi ? 'is-out' : stok < 10 ? 'is-low' : ''}`}>
+              {tukendi ? 'Bu ürün tükendi' : stok < 10 ? `Acele et, son ${stok} ürün!` : 'Stokta var'}
             </p>
 
-            <div style={{ margin: '20px 0', padding: '20px', background: '#fffaf0', border: '1px solid #ffeaa7', borderRadius: '10px' }}>
-              {indirimliFiyat ? (
-                <div>
-                  <span style={{ fontSize: '36px', color: '#d35400', fontWeight: 'bold' }}>{indirimliFiyat} TL</span>
-                  <span style={{ textDecoration: 'line-through', color: '#999', marginLeft: '15px', fontSize: '20px' }}>{product.Price} TL</span>
+            <div className="pd-actions">
+              <button type="button" className="gm-btn pd-add" disabled={tukendi} onClick={ekle}>
+                {tukendi ? 'Tükendi' : 'Sepete ekle'}
+              </button>
+              <button type="button" className={`pd-fav ${fav ? 'is-on' : ''}`} onClick={() => toggleFav(p.ProductID)} aria-pressed={fav} aria-label={fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}>
+                <HeartIcon size={22} filled={fav} />
+              </button>
+            </div>
+            {cartCount > 0 && <button type="button" className="gm-textbtn pd-tocart" onClick={() => navigate('/cart')}>Sepete git ({cartCount} ürün) →</button>}
+
+            <ul className="pd-perks">
+              <li><TruckIcon size={20} /><span><strong>Kargo</strong>500 TL ve üzeri siparişlerde ücretsiz, altında 29,99 TL</span></li>
+              {p.FastDelivery ? <li><BoltIcon size={20} /><span><strong>Hızlı teslimat</strong>Bu ürün öncelikli olarak kargoya verilir</span></li> : null}
+              <li><ReturnIcon size={20} /><span><strong>Kolay iptal</strong>Hazırlanan siparişini hesabından iptal edebilirsin</span></li>
+              <li><BoxIcon size={20} /><span><strong>Satıcı</strong>{p.SellerName}{p.SellerCity ? ` · ${p.SellerCity}` : ''}</span></li>
+            </ul>
+          </div>
+        </section>
+
+        {/* ---------- Sekmeler ---------- */}
+        <section className="pd-tabs" id="pd-tabs">
+          <div className="pd-tabs__bar" role="tablist">
+            {[['ozellik', 'Ürün özellikleri'], ['yorum', `Değerlendirmeler (${reviews.length})`], ['soru', `Soru & Cevap (${questions.length})`]].map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
+            ))}
+          </div>
+
+          {tab === 'ozellik' && (
+            <div className="pd-panel pd-specs">
+              <dl>
+                {ozellikler.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              <p className="gm-muted">Ürün renkleri ekran ayarlarına göre küçük farklılıklar gösterebilir.</p>
+            </div>
+          )}
+
+          {tab === 'yorum' && (
+            <div className="pd-panel pd-reviews">
+              <div className="pd-summary">
+                <div className="pd-summary__score">
+                  <strong>{summary.avg.toFixed(1)}</strong>
+                  <Stars value={summary.avg} size={18} />
+                  <span>{reviews.length} değerlendirme</span>
                 </div>
-              ) : (
-                <span style={{ fontSize: '36px', color: '#333', fontWeight: 'bold' }}>{product.Price} TL</span>
+                <div className="pd-summary__bars">
+                  {summary.dist.map((n, i) => (
+                    <div key={i}><span>{5 - i} yıldız</span><i><b style={{ width: `${reviews.length ? (n / reviews.length) * 100 : 0}%` }} /></i><em>{n}</em></div>
+                  ))}
+                </div>
+              </div>
+
+              <form className="pd-form" onSubmit={yorumGonder}>
+                <p className="pd-form__title">Bu ürünü değerlendir</p>
+                <div className="pd-stars-input" role="radiogroup" aria-label="Puan">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <button key={s} type="button" role="radio" aria-checked={rating === s} className={s <= rating ? 'is-on' : ''} onClick={() => setRating(s)} aria-label={`${s} yıldız`}>★</button>
+                  ))}
+                  <span>{['', 'Hiç beğenmedim', 'Beğenmedim', 'İdare eder', 'Beğendim', 'Çok beğendim'][rating]}</span>
+                </div>
+                <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Kumaşı, kalıbı, rengi hakkında ne düşünüyorsun?" maxLength={1000} />
+                <div className="pd-form__foot">
+                  <span className="gm-muted">Değerlendirme, ürünü teslim aldıktan sonra yapılabilir.</span>
+                  <button type="submit" className="gm-btn" disabled={sending}>Gönder</button>
+                </div>
+              </form>
+
+              {reviews.length === 0 ? <p className="gm-muted pd-none">Henüz değerlendirme yok. İlk yorumu sen yap!</p> : (
+                <ul className="pd-list">
+                  {reviews.map((r) => (
+                    <li key={r.ReviewID}>
+                      <div className="pd-list__head">
+                        <span className="pd-avatar">{(r.FullName || r.Username || 'K')[0].toUpperCase()}</span>
+                        <div><strong>{r.FullName ? `${r.FullName.split(' ')[0]} ${r.FullName.split(' ').slice(1).map((x) => x[0] + '.').join(' ')}` : r.Username}</strong><small>{tarih(r.CreatedAt)}</small></div>
+                        <Stars value={r.Rating} />
+                      </div>
+                      <p>{r.Comment}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
+          )}
 
-            <div style={{ marginBottom: '25px' }}>
-              <p style={{ fontWeight: 'bold', marginBottom: '10px', fontSize: '14px' }}>Beden Seç:</p>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {['S', 'M', 'L', 'XL', 'XXL'].map(size => (
-                  <button key={size} onClick={() => setSelectedSize(size)} 
-                    style={{ 
-                        minWidth: '45px', padding: '0 10px', height: '45px', 
-                        border: selectedSize === size ? '2px solid #333' : '1px solid #ddd', 
-                        borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', 
-                        backgroundColor: selectedSize === size ? '#333' : 'white', 
-                        color: selectedSize === size ? 'white' : '#333', 
-                        transition: 'all 0.2s', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                    }}
-                  >{size}</button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '15px', marginBottom: '20px' }}>
-              <button onClick={sepeteEkle} style={{ flex: 3, padding: '16px', background: '#ff9f43', color: 'white', border: 'none', borderRadius: '8px', fontSize: '18px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 10px rgba(255, 159, 67, 0.3)' }}>Sepete Ekle</button>
-              <button onClick={toggleFavori} style={{ flex: 1, padding: '16px', background: 'white', color: isFavorite ? '#e74c3c' : '#555', border: isFavorite ? '2px solid #e74c3c' : '2px solid #eee', borderRadius: '8px', fontSize: '24px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{isFavorite ? '❤️' : '🤍'}</button>
-            </div>
-          </div>
-        </div>
-
-        <div className="detail-bottom" style={{ marginTop: '40px', background: 'white', borderRadius: '15px', padding: '30px', minHeight: '300px', boxShadow: '0 5px 20px rgba(0,0,0,0.05)' }}>
-            <div style={{ display: 'flex', borderBottom: '2px solid #f0f0f0', marginBottom: '30px' }}>
-              <button onClick={() => setActiveTab('desc')} className={`tab-btn ${activeTab==='desc' ? 'active' : ''}`}>Ürün Açıklaması</button>
-              <button onClick={() => setActiveTab('reviews')} className={`tab-btn ${activeTab==='reviews' ? 'active' : ''}`}>Değerlendirmeler ({reviews.length})</button>
-              <button onClick={() => setActiveTab('qa')} className={`tab-btn ${activeTab==='qa' ? 'active' : ''}`}>Soru & Cevap ({questions.length})</button>
-            </div>
-
-            {activeTab === 'desc' && (
-              <div style={{ lineHeight: '1.8', color: '#555' }}>
-                <h3 style={{color: '#333'}}>Ürün Özellikleri</h3>
-                <p>Bu ürün <strong>{product.SellerName}</strong> satıcısı tarafından gönderilecektir.</p>
-                <ul style={{ listStyleType: 'disc', paddingLeft: '20px', marginTop: '10px' }}>
-                  <li><strong>Kumaş Tipi:</strong> %100 Pamuk</li>
-                  <li><strong>Kategori:</strong> {product.Category}</li>
-                  <li><strong>Stok Kodu:</strong> {product.ProductID}</li>
+          {tab === 'soru' && (
+            <div className="pd-panel pd-qa">
+              <form className="pd-form" onSubmit={soruGonder}>
+                <p className="pd-form__title">Satıcıya soru sor</p>
+                <textarea rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ör. Bu ürünün kalıbı dar mı?" maxLength={500} />
+                <div className="pd-form__foot">
+                  <span className="gm-muted">Sorun ve cevabı bu sayfada herkese açık görünür.</span>
+                  <button type="submit" className="gm-btn" disabled={sending}>Soruyu gönder</button>
+                </div>
+              </form>
+              {questions.length === 0 ? <p className="gm-muted pd-none">Henüz soru sorulmamış.</p> : (
+                <ul className="pd-list">
+                  {questions.map((q) => (
+                    <li key={q.QuestionID}>
+                      <p className="pd-q"><b>S</b>{q.Question}<small>{q.Username} · {tarih(q.CreatedAt)}</small></p>
+                      {q.Answer ? <p className="pd-a"><b>C</b>{q.Answer}<small>{p.SellerName}</small></p> : <p className="pd-wait">Satıcının cevabı bekleniyor</p>}
+                    </li>
+                  ))}
                 </ul>
-              </div>
-            )}
-            
-            {activeTab === 'reviews' && (
-              <div className="reviews-section">
-                {user ? (
-                   <div className="add-review-box">
-                     <h4>Bu ürünü değerlendir</h4>
-                     <div className="star-rating-input">
-                         {[1,2,3,4,5].map(star => (
-                             <span key={star} onClick={() => setNewRating(star)} style={{color: star <= newRating ? '#f39c12' : '#ddd', cursor:'pointer', fontSize:'24px'}}>★</span>
-                         ))}
-                         <span style={{marginLeft:'10px', fontSize:'14px', color:'#666'}}>{newRating} Puan</span>
-                     </div>
-                     <textarea placeholder="Deneyimlerinizi yazın..." value={newComment} onChange={(e) => setNewComment(e.target.value)} rows="3"></textarea>
-                     <button className="submit-review-btn" onClick={yorumGonder}>Yorumu Gönder</button>
-                   </div>
-                ) : ( <div className="login-to-review">Yorum yapmak için <span onClick={()=>navigate('/login')} style={{color:'#ff9f43', cursor:'pointer', fontWeight:'bold'}}>Giriş Yapın</span></div> )}
+              )}
+            </div>
+          )}
+        </section>
 
-                <h3 style={{margin: '30px 0 20px 0'}}>Kullanıcı Yorumları ({reviews.length})</h3>
-                {reviews.length === 0 ? <p style={{color:'#999'}}>Henüz yorum yapılmamış.</p> : 
-                    reviews.map(review => (
-                      <div key={review.ReviewID} className="review-card">
-                        <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
-                          <div className="review-avatar">{review.Username ? review.Username[0].toUpperCase() : 'U'}</div>
-                          <div><div style={{fontWeight:'bold', color:'#333'}}>{review.Username || "Misafir"}</div><div style={{fontSize:'12px', color:'#999'}}>{new Date(review.CreatedAt).toLocaleDateString()}</div></div>
-                        </div>
-                        <div style={{ color: '#f39c12', marginBottom:'5px' }}>{'★'.repeat(review.Rating)}<span style={{color:'#ddd'}}>{'★'.repeat(5-review.Rating)}</span></div>
-                        <p style={{ margin: 0, color: '#555', lineHeight:'1.5' }}>{review.Comment}</p>
-                      </div>
-                    ))
-                }
-              </div>
-            )}
+        {/* ---------- Benzer ürünler ---------- */}
+        {similar.length > 0 && (
+          <section className="gm-section pd-similar">
+            <div className="gm-section__head">
+              <h2>Benzer ürünler</h2>
+              <Link to={`/home?kategori=${encodeURIComponent(p.Category)}${gKey ? `&cinsiyet=${gKey}` : ''}`} className="gm-textbtn">Tümünü gör</Link>
+            </div>
+            <div className="pd-similar__row">
+              {similar.map((s) => (
+                <ProductCard key={s.ProductID} product={s} isFav={favs.includes(s.ProductID)} onFav={(x) => toggleFav(x.ProductID)} onAdd={() => navigate(`/product/${s.ProductID}`, { state: { product: s } })} />
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
 
-            {activeTab === 'qa' && (
-              <div className="qa-section">
-                 <div className="add-review-box">
-                      <h4>Satıcıya Soru Sor</h4>
-                      <textarea placeholder="Ürünle ilgili merak ettikleriniz..." value={newQuestion} onChange={(e) => setNewQuestion(e.target.value)} rows="2"></textarea>
-                      <button className="submit-review-btn" onClick={soruSor}>Soruyu Gönder</button>
-                 </div>
-
-                {questions.length === 0 ? <p style={{color:'#999'}}>Henüz soru sorulmamış. İlk soruyu sen sor!</p> :
-                  questions.map(qa => (
-                    <div key={qa.QuestionID} className="qa-item">
-                      <div style={{ fontWeight: 'bold', color: '#333', display:'flex', justifyContent:'space-between' }}>
-                          <span>Soru: {qa.Question}</span>
-                          <span style={{fontSize:'12px', color:'#999', fontWeight:'normal'}}>{qa.Username}</span>
-                      </div>
-                      {qa.Answer ? (
-                          <div style={{ color: '#555', marginTop: '10px', background:'#f1f8e9', padding:'10px', borderRadius:'5px' }}>
-                              <strong>Satıcı:</strong> {qa.Answer}
-                          </div>
-                      ) : (
-                          <div style={{ color: '#999', marginTop: '5px', fontSize:'13px', fontStyle:'italic' }}>Satıcı henüz cevaplamadı.</div>
-                      )}
-                    </div>
-                  ))
-                }
-              </div>
-            )}
-        </div>
-      </div>
+      <StoreFooter />
     </div>
   );
 }
-
-export default ProductDetail;

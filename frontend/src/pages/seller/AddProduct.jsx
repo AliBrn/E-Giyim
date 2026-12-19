@@ -4,6 +4,7 @@ import './AddProduct.css';
 import '../seller/SellerDashboard.css';
 // 🔥 1. DÜZELTME: Sidebar bileşenini içe aktar
 import SellerSidebar from './components/SellerSidebar';
+import { API_URL } from '../../config';
 
 const staticOptions = {
     genders: ['Erkek', 'Kadın', 'Çocuk', 'Unisex'],
@@ -38,7 +39,7 @@ const AddProduct = () => {
     useEffect(() => {
         if (!seller) { navigate('/seller/login'); return; }
 
-        fetch(`http://localhost:3000/api/seller/filter-options/${sellerId}`)
+        fetch(`${API_URL}/api/seller/filter-options/${sellerId}`)
             .then(res => res.json())
             .then(data => {
                 const newOptions = {
@@ -60,7 +61,7 @@ const AddProduct = () => {
             .catch(err => console.error(err));
         
         if (isEditMode) {
-            fetch(`http://localhost:3000/api/seller/product-details/${productId}`)
+            fetch(`${API_URL}/api/seller/product-details/${productId}`)
                 .then(res => res.json())
                 .then(data => {
                     setFormData({
@@ -116,8 +117,8 @@ const AddProduct = () => {
         if (imageFile) data.append('image', imageFile);
 
         const url = isEditMode 
-            ? `http://localhost:3000/api/seller/update-product/${productId}` 
-            : 'http://localhost:3000/api/seller/add-product';
+            ? `${API_URL}/api/seller/update-product/${productId}` 
+            : `${API_URL}/api/seller/add-product`;
         
         const method = isEditMode ? 'PUT' : 'POST';
 
@@ -142,7 +143,7 @@ const AddProduct = () => {
         if (!window.confirm("Bu ürünü silmek istediğinize emin misiniz? (Ürün arşivlenecek)")) return;
         setLoading(true);
         try {
-            const response = await fetch(`http://localhost:3000/api/seller/delete-product/${productId}`, { method: 'DELETE' });
+            const response = await fetch(`${API_URL}/api/seller/delete-product/${productId}`, { method: 'DELETE' });
             const result = await response.json();
             if (response.ok) {
                 alert("Ürün başarıyla silindi (Pasife alındı).");
@@ -170,7 +171,7 @@ const AddProduct = () => {
                         <button 
                             type="button" 
                             onClick={handleDelete}
-                            style={{backgroundColor:'#e74c3c', color:'white', border:'none', padding:'10px 20px', borderRadius:'8px', cursor:'pointer', fontWeight:'bold'}}
+                            style={{backgroundColor:'#b2452f', color:'white', border:'none', padding:'10px 20px', borderRadius:'8px', cursor:'pointer', fontWeight:'bold'}}
                         >
                             🗑️ Ürünü Sil
                         </button>
@@ -269,7 +270,7 @@ const AddProduct = () => {
                             <input type="file" id="imageUpload" className="file-input" onChange={handleImageChange} accept="image/*" />
                             <p style={{marginTop:'15px', color:'#777', fontSize:'13px'}}>Maks. 5MB. JPG/PNG.</p>
                             <div className="image-preview">
-                                {imagePreview ? <img src={imagePreview} alt="Önizleme" /> : <p style={{color:'#ccc'}}>Önizleme Yok</p>}
+                                {imagePreview ? <img src={imagePreview} alt="Önizleme" /> : <p style={{color:'#cfc4b1'}}>Önizleme Yok</p>}
                             </div>
                         </div>
 

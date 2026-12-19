@@ -1,0 +1,13 @@
+.git
+.env
+**/node_modules
+**/dist
+frontend/public/clean_dataset
+frontend/myntradataset
+Backend/uploads/*
+Backend/.session-secret
+ai-service/.venv
+ai-service/data
+**/__pycache__
+**/*.log
+docs

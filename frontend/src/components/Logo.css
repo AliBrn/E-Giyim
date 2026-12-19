@@ -1,0 +1,8 @@
+/* Logo — tek yerde tanımlı (diğer sayfaların CSS'i bunu ezmesin diye seçiciler güçlü tutuldu) */
+.eg-logo.eg-logo { display: inline-flex; align-items: center; gap: 12px; color: #2f3b2c; }
+.eg-logo .eg-logo__text { display: flex; flex-direction: column; line-height: 1.05; }
+.eg-logo .eg-logo__name { font-family: 'Fraunces', 'Iowan Old Style', Georgia, serif; font-size: 22px; font-weight: 500; letter-spacing: .16em; color: inherit; }
+.eg-logo .eg-logo__tag { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #6f6b61; margin-top: 3px; }
+.eg-logo.eg-logo--inverse { color: #efe6d6; }
+.eg-logo.eg-logo--inverse .eg-logo__tag { color: rgba(239, 230, 214, .6); }
+@media (max-width: 720px) { .gm-top .eg-logo .eg-logo__tag { display: none; } }

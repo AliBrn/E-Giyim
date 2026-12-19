@@ -1,58 +1,74 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import Logo from '../components/Logo';
+import { BRAND_NAME } from '../config';
+import { getSession } from '../session';
 import './RoleSelection.css';
 
-const RoleSelection = () => {
-  const navigate = useNavigate();
+const Icon = ({ d }) => (
+  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+const CARDS = [
+  {
+    role: 'user',
+    panel: '/home',
+    to: '/login',
+    kicker: 'Alışveriş',
+    title: 'Müşteri girişi',
+    text: 'Ürünleri keşfet, favorilerini kaydet, siparişlerini takip et.',
+    icon: 'M6 8h12l-1 12H7L6 8Zm3 0V6a3 3 0 0 1 6 0v2',
+  },
+  {
+    role: 'seller',
+    panel: '/seller/dashboard',
+    to: '/seller/login',
+    kicker: 'Mağaza',
+    title: 'Satıcı girişi',
+    text: 'Ürünlerini listele, siparişlerini ve müşteri sorularını yönet.',
+    icon: 'M4 9l1.5-4h13L20 9M4 9h16M4 9v10h16V9M9 19v-5h6v5',
+  },
+  {
+    role: 'admin',
+    panel: '/admin/dashboard',
+    to: '/admin/login',
+    kicker: 'Yönetim',
+    title: 'Yönetici girişi',
+    text: 'Mağaza başvurularını onayla, platformu denetle.',
+    icon: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Zm-3 9l2 2 4-4',
+  },
+];
+
+export default function RoleSelection() {
+  useEffect(() => { document.title = BRAND_NAME; }, []);
 
   return (
-    <div className="rs-main-container">
-      {/* Arkaplan Süslemeleri */}
-      <div className="rs-bg-circle rs-circle-1"></div>
-      <div className="rs-bg-circle rs-circle-2"></div>
+    <div className="eg-roles">
+      <div className="eg-roles__top"><Logo tagline="Online Mağaza" /></div>
 
-      <div className="rs-header-area">
-        <div className="rs-logo-badge">🚀 PROJE ADI</div>
-        <h1 className="rs-title">Hoş Geldiniz</h1>
-        <p className="rs-subtitle">Devam etmek için hesabınıza uygun paneli seçiniz.</p>
-      </div>
+      <main className="eg-roles__main">
+        <h1>Nasıl devam etmek <em>istersin?</em></h1>
+        <p>Hesap türünü seç, sana uygun girişe yönlendirelim.</p>
 
-      <div className="rs-cards-wrapper">
-        
-        {/* 🛍️ MÜŞTERİ KARTI */}
-        <div className="rs-card rs-user-type" onClick={() => navigate('/login')}>
-          <div className="rs-card-status">Alışveriş</div>
-          <div className="rs-icon-box">🛍️</div>
-          <h3 className="rs-card-title">Müşteri Girişi</h3>
-          <p className="rs-card-desc">En iyi ürünleri keşfetmek ve siparişlerinizi takip etmek için burayı kullanın.</p>
-          <button className="rs-action-btn">Panele Git &rarr;</button>
+        <div className="eg-roles__grid">
+          {CARDS.map((c) => {
+            const oturum = getSession(c.role);
+            return (
+            <Link key={c.to} to={oturum ? c.panel : c.to} className={`eg-role ${oturum ? 'is-active' : ''}`}>
+              {oturum && <span className="eg-role__session">Oturum açık · {(oturum.FullName || oturum.StoreName || '').split(' ')[0]}</span>}
+              <span className="eg-role__icon"><Icon d={c.icon} /></span>
+              <span className="eg-role__kicker">{c.kicker}</span>
+              <span className="eg-role__title">{c.title}</span>
+              <span className="eg-role__text">{c.text}</span>
+            </Link>
+            );
+          })}
         </div>
+      </main>
 
-        {/* 🏪 SATICI KARTI */}
-        <div className="rs-card rs-seller-type" onClick={() => navigate('/seller/login')}>
-          <div className="rs-card-status">Mağaza</div>
-          <div className="rs-icon-box">🏪</div>
-          <h3 className="rs-card-title">Satıcı Paneli</h3>
-          <p className="rs-card-desc">Ürünlerinizi listeleyin, siparişlerinizi yönetin ve kazancınızı artırın.</p>
-          <button className="rs-action-btn">Panele Git &rarr;</button>
-        </div>
-
-        {/* 🛡️ ADMİN KARTI */}
-        <div className="rs-card rs-admin-type" onClick={() => navigate('/admin/login')}>
-          <div className="rs-card-status">Yönetim</div>
-          <div className="rs-icon-box">🛡️</div>
-          <h3 className="rs-card-title">Yönetici Girişi</h3>
-          <p className="rs-card-desc">Sistem genelini denetlemek, onay ve ayarları yönetmek için giriş yapın.</p>
-          <button className="rs-action-btn">Panele Git &rarr;</button>
-        </div>
-
-      </div>
-
-      <div className="rs-page-footer">
-        © 2025 E-Ticaret Platformu. Tüm Hakları Saklıdır.
-      </div>
+      <footer className="eg-roles__foot">© {new Date().getFullYear()} {BRAND_NAME}</footer>
     </div>
   );
-};
-
-export default RoleSelection;
+}
